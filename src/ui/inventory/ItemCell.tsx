@@ -4,6 +4,12 @@
 import { useRef } from 'react';
 import type { ItemView } from '../../integration/game-ui-bridge/snapshot';
 import { ItemIcon } from '../common/primitives';
+import { QUALITY_COLOR } from '../../data/quality';
+
+/** Cor do nome conforme a qualidade (Normal usa a cor padrão do contexto). */
+export function qualityStyle(item: Pick<ItemView, 'quality'> | null | undefined): { color: string } | undefined {
+  return item?.quality && item.quality !== 'normal' ? { color: QUALITY_COLOR[item.quality] } : undefined;
+}
 
 const DOUBLE_TAP_MS = 400;
 
@@ -77,6 +83,13 @@ export function ItemCell({
       data-testid={testId}
       data-better={item?.better ? 'true' : undefined}
     >
+      {item?.quality && item.quality !== 'normal' && (
+        <span
+          className="pointer-events-none absolute inset-0"
+          style={{ boxShadow: `inset 0 0 7px 2px ${QUALITY_COLOR[item.quality]}` }}
+          data-quality={item.quality}
+        />
+      )}
       {item && <ItemIcon icon={item.icon} size={iconSize} className={item.blockedReason ? 'opacity-60' : ''} />}
       {item && item.count > 1 && <span className="text-outline absolute bottom-[-4px] right-[-2px] text-[10px]">{item.count}</span>}
       {item && (item.atk !== null || item.def !== null) && (

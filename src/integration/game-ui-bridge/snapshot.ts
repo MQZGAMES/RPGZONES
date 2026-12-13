@@ -1,17 +1,8 @@
 // Projeção do estado da simulação para a interface (somente leitura, dados prontos para exibir).
 // É uma função pura: a interface nunca acessa diretamente o estado mutável da simulação.
-import {
-  EQUIP_SLOTS,
-  SKILL_IDS,
-  SKILL_LABEL,
-  SLOT_LABEL,
-  type EquipSlot,
-  type ItemDef,
-  type SkillId,
-} from '../../domain/entities/definitions';
+import { EQUIP_SLOTS, QUALITY_LABEL, SLOT_LABEL, type EquipSlot, type ItemDef, type ItemQuality } from '../../domain/entities/definitions';
 import type { ItemStack } from '../../domain/entities/character';
 import { levelProgress, totalXpForLevel } from '../../domain/rules/experience';
-import { skillProgress } from '../../domain/rules/skills';
 import { castFailMessage } from '../../domain/rules/spells';
 import type { GameData } from '../../domain/entities/gameData';
 import type { MarketState } from '../../domain/rules/market';
@@ -66,6 +57,8 @@ function personaLabel(h: HeroEntity): string {
 export interface ItemView {
   itemId: string;
   name: string;
+  /** Qualidade do equipamento (null para itens sem qualidade). */
+  quality: ItemQuality | null;
   icon: string;
   count: number;
   type: ItemDef['type'];
@@ -183,12 +176,15 @@ export interface UiSnapshot {
     weaponAttack: string;
     range: number;
     attackInterval: number;
-    magicLevel: number;
-    /** Poder mágico: o Magic Level na escala da vocação, usado nas fórmulas das magias. */
+    /** Atributos somados dos equipamentos. */
+    attack: number;
+    block: number;
+    /** Poder mágico: base da vocação + Poder dos equipamentos, usado nas fórmulas das magias. */
     magicPower: number;
+    /** Chance de crítico (0..1). */
+    critChance: number;
     damageReduction: number;
   };
-  skills: { id: SkillId; label: string; level: number; base: number; pct: number }[];
   buffs: { kind: string; remainingMs: number }[];
   target: {
     id: string;
@@ -338,6 +334,7 @@ export interface UiSnapshot {
 
 function itemLines(def: ItemDef): string[] {
   const l: string[] = [];
+  if (def.quality) l.push(`Qualidade: ${QUALITY_LABEL[def.quality]}`);
   const w = def.weapon;
   if (w) {
     if (w.kind === 'wand')
@@ -347,7 +344,6 @@ function itemLines(def: ItemDef): string[] {
       );
     else l.push(`Ataque: ${w.attack}`);
     l.push(`Alcance: ${w.range} ${w.range === 1 ? 'tile' : 'tiles'}`);
-    if (w.skill !== 'magic') l.push(`Skill: ${SKILL_LABEL[w.skill]}`);
     if (w.training) l.push(`Arma de treino: dano fixo ${w.damage?.[0]}–${w.damage?.[1]}, ignora armadura`);
     if (def.twoHanded) l.push('Duas mãos');
   }
@@ -356,7 +352,10 @@ function itemLines(def: ItemDef): string[] {
   const b = def.bonuses;
   if (b?.maxHealth) l.push(`Vida máxima: +${b.maxHealth}`);
   if (b?.maxMana) l.push(`Mana máxima: +${b.maxMana}`);
-  if (b?.magicLevel) l.push(`Magic Level: +${b.magicLevel}`);
+  if (b?.attack) l.push(`Ataque: +${b.attack}`);
+  if (b?.block) l.push(`Bloqueio: +${b.block}`);
+  if (b?.power) l.push(`Poder mágico: +${b.power}`);
+  if (b?.crit) l.push(`Crítico: +${b.crit}%`);
   if (b?.speed) l.push(`Velocidade: +${b.speed}`);
   if (def.use?.heal) l.push(`Restaura ${def.use.heal} de vida`);
   if (def.use?.mana) l.push(`Restaura ${def.use.mana} de mana`);
@@ -463,6 +462,7 @@ export function itemView(sim: GameSimulation, stack: ItemStack): ItemView {
   return {
     itemId: def.id,
     name: def.name,
+    quality: def.quality ?? null,
     icon: def.icon,
     count: stack.count,
     type: def.type,
@@ -546,7 +546,7 @@ function spellView(sim: GameSimulation, id: string): SpellView {
   const s = w.data.spells[id]!;
   const c = w.player.character;
   const check = castCheck(w, s);
-  const unlocked = c.level >= s.minLevel && w.player.stats.magicLevel >= s.minMagicLevel;
+  const unlocked = c.level >= s.minLevel;
   return {
     id,
     name: s.name,
@@ -673,17 +673,12 @@ export function buildSnapshot(sim: GameSimulation, version: number): UiSnapshot 
           : String(p.stats.weapon.attack),
       range: p.stats.weapon.range,
       attackInterval: p.stats.attackIntervalMs,
-      magicLevel: p.stats.magicLevel,
+      attack: p.stats.attack,
+      block: p.stats.block,
       magicPower: Math.round(p.stats.magicPower * 10) / 10,
+      critChance: p.stats.critChance,
       damageReduction: p.stats.damageReduction,
     },
-    skills: SKILL_IDS.map((id) => ({
-      id,
-      label: SKILL_LABEL[id],
-      level: p.stats.skills[id],
-      base: c.skills[id].level,
-      pct: skillProgress(id, c.skills[id], voc.skillMultipliers[id], w.data.balance, voc.magicGrowth),
-    })),
     buffs: p.buffs
       .filter((b) => b.expiresAt > w.now)
       .map((b) => ({ kind: b.kind, remainingMs: b.expiresAt - w.now })),
@@ -821,7 +816,8 @@ export function buildSnapshot(sim: GameSimulation, version: number): UiSnapshot 
                 market: units ? { price: best, units } : null,
               };
             }),
-            buys: shopDef.buys.map((o) => ({
+            // versões Rara/Épica só aparecem na lista de venda quando o jogador tem alguma
+            buys: shopDef.buys.filter((o) => !w.data.items[o.itemId]?.baseId || countItem(c.inventory, o.itemId) > 0).map((o) => ({
               item: itemView(sim, { itemId: o.itemId, count: 1 }),
               price: o.price,
               owned: countItem(c.inventory, o.itemId),

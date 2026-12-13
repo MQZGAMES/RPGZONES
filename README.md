@@ -2,8 +2,9 @@
 
 Versão do [Rpgzim](https://github.com/MQZGAMES/Rpgzim) em que **o poder vem do equipamento**: os personagens não têm
 skills (sem Magic Level, Sword, Axe, Club, Distance, Shielding ou Fist). Cada faixa de nível tem seu equipamento, em
-qualidades Normal, Raro e Épico, e os atributos das peças definem ataque, poder mágico, defesa e bloqueio. Mesmo mapa,
-vocações, heróis e magias do Rpgzim; save próprio (não lê nem altera os saves do Rpgzim).
+qualidades Normal, Raro e Épico, e os atributos das peças definem ataque, poder mágico, bloqueio e crítico. Mesmo mapa,
+vocações, heróis e magias do Rpgzim, mais 21 criaturas novas (uma por zona e quatro chefes de elite) que soltam
+equipamento da própria faixa de nível; save próprio (não lê nem altera os saves do Rpgzim).
 
 Plano e andamento: [docs/RPGZONES.md](docs/RPGZONES.md).
 

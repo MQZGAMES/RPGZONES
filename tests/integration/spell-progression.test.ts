@@ -11,7 +11,6 @@ describe('complete spell progression', () => {
     const w = makeSim('sorcerer').world;
     const c = w.player.character;
     c.level = 100;
-    w.player.stats.magicLevel = 100;
     c.mana = 10000;
     c.inventory = Array.from({ length: c.inventory.length }, () => ({ itemId: 'potion_mana', count: maxStackOf(D, 'potion_mana') }));
     const before = structuredClone(c.inventory);
@@ -31,7 +30,6 @@ describe('complete spell progression', () => {
   it('mana shield keeps its own cooldown', () => {
     const w = makeSim('sorcerer').world;
     w.player.character.level = 100;
-    w.player.stats.magicLevel = 100;
     w.player.character.mana = 10000;
     expect(castSpell(w, 'mana_shield')).toBe(true);
     w.now += 3000;

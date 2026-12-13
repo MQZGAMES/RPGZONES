@@ -5,7 +5,7 @@ import { GAME_DATA } from '../../data';
 import { useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
 import type { ItemView } from '../../integration/game-ui-bridge/snapshot';
 import { ItemIcon, Panel, PixelButton } from '../common/primitives';
-import { ItemCell, ItemStats } from './ItemCell';
+import { ItemCell, ItemStats, qualityStyle } from './ItemCell';
 
 type SortKey = 'type' | 'value';
 type SortState = { key: SortKey; dir: 'asc' | 'desc' } | null;
@@ -92,7 +92,7 @@ export function ItemDetails({
           <ItemIcon icon={item.icon} size={32} />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] text-gold-light">
+          <div className="text-[13px] text-gold-light" style={qualityStyle(item)}>
             {item.name}
             {item.count > 1 ? ` x${item.count}` : ''}
           </div>

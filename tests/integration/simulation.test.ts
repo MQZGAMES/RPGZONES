@@ -10,7 +10,6 @@ import { SaveService } from '../../src/game/persistence/SaveService';
 import type { SaveFile } from '../../src/game/persistence/saveSchema';
 import { createRng } from '../../src/domain/value-objects/rng';
 import { countItem } from '../../src/domain/rules/inventory';
-import { triesForNextLevel } from '../../src/domain/rules/skills';
 import { isMoving } from '../../src/game/movement/movement';
 import { buildingAt } from '../../src/game/world/GameMap';
 import { advance, fixedLoot, makeSim, runUntil, worldMap, T } from '../helpers';
@@ -118,7 +117,7 @@ describe('movimento', () => {
 });
 
 describe('combate e progressão', () => {
-  it('ataque automático derrota o monstro, concede XP, loot e treina a skill', () => {
+  it('ataque automático derrota o monstro, concede XP e loot (RPGZONES: sem treino de skill)', () => {
     const sim = makeSim('knight', { loot: fixedLoot });
     const p = sim.world.player;
     const slime = nearestMonster(sim, 'slime');
@@ -130,9 +129,7 @@ describe('combate e progressão', () => {
     sim.setTarget(slime.id);
     expect(runUntil(sim, () => !slime.alive, 30000)).toBe(true);
     expect(p.character.experience).toBe(xpBefore + slime.def.experience);
-    expect(p.character.skills.sword.tries + p.character.skills.sword.level * 1000).toBeGreaterThan(
-      triesBefore,
-    );
+    expect(p.character.skills.sword.tries + p.character.skills.sword.level * 1000).toBe(triesBefore);
     expect(dropped).not.toBeNull();
     // coleta o loot (ouro + itens)
     const gold = p.character.gold;
@@ -272,24 +269,17 @@ describe('magias', () => {
     expect(fails.some((f) => f.includes('Mana'))).toBe(true);
   });
 
-  it('Magic Level sobe com mana gasta em magias válidas', () => {
+  it('RPGZONES: conjurar não treina Magic Level (o poder vem dos equipamentos)', () => {
     const sim = makeSim('druid');
     const p = sim.world.player;
-    expect(p.character.skills.magic.level).toBe(0);
-    // o ML 1 do Druid custa ~1.930 de mana: começa perto do fim e vê cada cura somar a mana gasta até virar o nível
-    const need = triesForNextLevel('magic', 0, GAME_DATA.vocations.druid.skillMultipliers.magic, GAME_DATA.balance, GAME_DATA.vocations.druid.magicGrowth);
-    p.character.skills.magic.tries = need - 60;
-    let last = p.character.skills.magic.tries;
-    for (let i = 0; i < 6; i++) {
+    const before = structuredClone(p.character.skills);
+    for (let i = 0; i < 3; i++) {
       p.character.mana = p.stats.maxMana;
       p.character.health = 10;
       expect(sim.castSpell('light_heal')).toBe(true);
-      if (p.character.skills.magic.level === 0) expect(p.character.skills.magic.tries).toBeGreaterThan(last);
-      last = p.character.skills.magic.tries;
       advance(sim, 2100);
     }
-    expect(p.character.skills.magic.level).toBeGreaterThanOrEqual(1);
-    expect(p.stats.magicLevel).toBe(p.character.skills.magic.level);
+    expect(p.character.skills).toEqual(before);
   });
 
   it('magia em área atinge vários inimigos e aplica lentidão (Rajada Glacial)', () => {
@@ -297,7 +287,7 @@ describe('magias', () => {
     const p = sim.world.player;
     p.character.level = 4;
     p.character.skills.magic.level = 2;
-    sim.world.player.stats = { ...p.stats, magicLevel: 2 };
+    sim.world.player.stats = { ...p.stats };
     const slime = nearestMonster(sim, 'slime');
     placeNear(sim, slime, 3);
     sim.setTarget(slime.id);
@@ -571,23 +561,12 @@ describe('Shielding e armas de treino', () => {
   }
 
   // (simulação de 3 min de jogo: o mundo tem centenas de criaturas, então leva mais que os 5 s padrão)
-  it('treina com 2 monstros atacando mesmo com dano de terra; parado sem atacar não treina', { timeout: 30_000 }, () => {
-    const k = shieldingAfter('knight', 120_000);
-    expect(k.level).toBeGreaterThan(12);
-    const idle = shieldingAfter('knight', 60_000, false);
-    expect(idle).toEqual({ level: 10, tries: 0 });
+  it('RPGZONES: apanhar e atacar não treina Shielding (defesa vem dos equipamentos)', { timeout: 30_000 }, () => {
+    expect(shieldingAfter('knight', 60_000)).toEqual({ level: 10, tries: 0 });
+    expect(shieldingAfter('sorcerer', 20_000, false)).toEqual({ level: 10, tries: 0 });
   });
 
-  it('Knight > Paladin > magos no mesmo tempo de treino', { timeout: 30_000 }, () => {
-    const k = shieldingAfter('knight', 240_000);
-    const p = shieldingAfter('paladin', 240_000);
-    const m = shieldingAfter('sorcerer', 240_000);
-    const score = (s: { level: number; tries: number }) => s.level * 1000 + s.tries;
-    expect(score(k)).toBeGreaterThan(score(p));
-    expect(score(p)).toBeGreaterThan(score(m));
-  });
-
-  it('arma de treino causa 1–2 de dano fixo (ignora armadura) e treina a skill', () => {
+  it('arma de treino causa 1–2 de dano fixo (ignora armadura) e não treina skill', () => {
     const sim = makeSim('knight', { seed: 3 });
     const w = sim.world;
     const p = w.player;
@@ -605,7 +584,7 @@ describe('Shielding e armas de treino', () => {
     }
     expect(hits.length).toBeGreaterThanOrEqual(4);
     expect(hits.every((h) => h >= 1 && h <= 2)).toBe(true);
-    expect(p.character.skills.axe.tries + p.character.skills.axe.level * 1000).toBeGreaterThan(before);
+    expect(p.character.skills.axe.tries + p.character.skills.axe.level * 1000).toBe(before);
   });
 });
 
@@ -625,7 +604,7 @@ describe('herói com vida própria (Boladex)', () => {
   }
 
   it(
-    'é um Knight com as mesmas regras do jogador: caça, sobe de nível, treina skills, vende, compra e guarda no banco',
+    'é um Knight com as mesmas regras do jogador: caça, sobe de nível, vende, compra e guarda no banco',
     { timeout: 60_000 },
     () => {
       // semente 12: com cada herói pensando numa fase própria do ciclo, a 11 ficou no nível 5 por pouco (nas sementes
@@ -653,8 +632,7 @@ describe('herói com vida própria (Boladex)', () => {
       expect(c.vocation).toBe('knight');
       expect(c.level).toBeGreaterThanOrEqual(6);
       expect(c.stats.monstersKilled).toBeGreaterThan(30);
-      expect(c.skills.sword.level).toBeGreaterThan(start.sword);
-      expect(c.skills.shielding.level).toBeGreaterThan(10);
+      expect(c.skills.sword.level).toBe(start.sword); // RPGZONES: sem treino de skill
       expect(sold).toBe(true);
       // guarda no banco (ou reserva o ouro numa oferta de compra do mercado pela meta) ou junta e compra a meta
       const wearing = Object.values(c.equipment).map((e) => e?.itemId);

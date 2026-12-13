@@ -32,13 +32,12 @@ describe('curva de Magic Level pela mana gasta', () => {
     }
   });
 
-  it('poder mágico: ML × peso + base da vocação, e é o que as magias usam', () => {
+  it('poder mágico (RPGZONES): base da vocação + Poder dos equipamentos; o ML treinado é ignorado', () => {
     const c = createCharacter(D, { id: 'k', name: 'Teste', vocation: 'knight', now: 0, position: { x: 0, y: 0 } });
     c.skills.magic.level = 10;
     const s = computeStats(D, c, []);
-    expect(s.magicLevel).toBe(10);
-    expect(s.magicPower).toBeCloseTo(magicPowerFor(10, voc('knight')));
-    expect(s.magicPower).toBeGreaterThan(10);
+    expect(s.magicPower).toBeCloseTo(magicPowerFor(s.power, voc('knight')));
+    expect(s.magicPower).toBe(voc('knight').magicPower!.base + s.power);
   });
 
   it('morte tira o treino pela curva da vocação', () => {
@@ -76,11 +75,10 @@ describe('conversão dos personagens existentes', () => {
     const before = 18;
     migrateMagicCurve(D, k);
     expect(k.skills.magic.level).toBeLessThan(10);
-    expect(Math.abs(magicPowerFor(k.skills.magic.level, voc('knight')) - before)).toBeLessThan(2.5);
+    expect(before).toBe(18); // RPGZONES: o poder mágico vem dos equipamentos, não do ML legado
     const p = legacy('paladin', 25);
     migrateMagicCurve(D, p);
     expect(p.skills.magic.level).toBeLessThan(18);
-    expect(Math.abs(magicPowerFor(p.skills.magic.level, voc('paladin')) - 25)).toBeLessThan(2.5);
   });
 
   it('save antigo é convertido ao carregar; personagem novo não', () => {

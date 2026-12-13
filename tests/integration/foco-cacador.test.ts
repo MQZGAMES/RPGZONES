@@ -14,7 +14,7 @@ describe('Foco do Caçador', () => {
     const p = sim.world.player;
     p.character.level = 20;
     p.character.skills.magic.level = 12;
-    p.stats = { ...p.stats, magicLevel: 12, maxMana: 999 };
+    p.stats = { ...p.stats, maxMana: 999 };
     p.character.mana = 999;
     expect(p.stats.basicDamageBonus).toBe(0);
     expect(sim.castSpell('hunters_focus')).toBe(true);

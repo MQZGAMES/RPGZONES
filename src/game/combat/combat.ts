@@ -4,8 +4,7 @@ import { EQUIP_SLOTS } from '../../domain/entities/definitions';
 import type { Element } from '../../domain/value-objects/element';
 import { chebyshev } from '../../domain/value-objects/position';
 import { applyDeathPenalty } from '../../domain/rules/experience';
-import { applySkillDeathLoss } from '../../domain/rules/skills';
-import { SKILL_IDS, SKILL_LABEL } from '../../domain/entities/definitions';
+import { rollLootQuality } from '../../domain/rules/loot';
 import {
   blockChance,
   distanceHitChance,
@@ -13,6 +12,7 @@ import {
   rollRange,
   rollWandDamage,
   rollWeaponDamage,
+  applyCrit,
 } from '../../domain/rules/damage';
 import { weaponSkillLevel } from '../../domain/rules/stats';
 import { shieldingTryCounts } from '../../domain/rules/shielding';
@@ -293,6 +293,7 @@ function performBasicAttack(w: World, target: MonsterEntity | PlayerEntity): voi
       w.rng,
     );
   }
+  raw = applyCrit(raw, p.stats.critChance, w.rng);
   applyHit(w, target, raw, weapon.element, false);
 }
 
@@ -376,6 +377,7 @@ function killMonster(w: World, m: MonsterEntity, byGuard = false): void {
   // itens vão inteiros para um membro por vez (rodízio)
   const receivers = xpReceivers(w, p.id, pos);
   const loot = w.loot.roll(m.def);
+  loot.items = rollLootQuality(loot.items, w.data.items, !!m.def.elite, w.rng);
   if (loot.items.length || loot.gold > 0) {
     const id = nextId(w, 'loot');
     const lootTo = nextLootReceiver(w, p.id, receivers);
@@ -567,24 +569,9 @@ function killPlayer(w: World, killer: DamageSource): void {
   c.experience = xpLoss.experience;
   c.level = xpLoss.level;
   c.stats.deaths += 1;
-  // skills também perdem treino, sem nunca ficar abaixo de 10 (Magic Level: 0)
-  const voc = w.data.vocations[c.vocation];
-  const lostSkills: string[] = [];
-  for (const id of SKILL_IDS) {
-    const before = c.skills[id].level;
-    c.skills[id] = applySkillDeathLoss(
-      id,
-      c.skills[id],
-      w.data.balance.player.deathSkillPenalty,
-      voc.skillMultipliers[id],
-      w.data.balance,
-      voc.magicGrowth,
-    );
-    if (c.skills[id].level < before) lostSkills.push(`${SKILL_LABEL[id]} ${before}→${c.skills[id].level}`);
-  }
+  // RPGZONES: sem skills, a morte só tira experiência (os atributos estão nos equipamentos)
   refreshStats(w);
   if (xpLoss.levelsLost > 0) message(w, `Você caiu para o nível ${c.level}.`, 'warning');
-  if (lostSkills.length) message(w, `Skills perdidas: ${lostSkills.join(', ')}.`, 'warning');
   for (const m of w.monsters.values())
     if (m.alive && m.targetId === p.id && (m.state === 'chasing' || m.state === 'attacking')) {
       m.state = 'returning';

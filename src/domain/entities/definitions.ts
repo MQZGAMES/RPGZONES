@@ -69,10 +69,20 @@ export interface WeaponStats {
 export interface StatBonuses {
   maxHealth?: number;
   maxMana?: number;
-  magicLevel?: number;
   speed?: number;
-  skills?: Partial<Record<SkillId, number>>;
+  /** RPGZONES: atributos do equipamento (no lugar das skills). Ataque = golpe com arma e flechas. */
+  attack?: number;
+  /** Bloqueio com escudo (o papel do antigo Shielding). */
+  block?: number;
+  /** Poder mágico: magias, curas e varinhas (o papel do antigo Magic Level). */
+  power?: number;
+  /** Chance de crítico em pontos percentuais (golpe e magia de dano ×1,5). */
+  crit?: number;
 }
+
+/** Qualidade do item: a mesma peça cai como Normal, Rara ou Épica. */
+export type ItemQuality = 'normal' | 'rare' | 'epic';
+export const QUALITY_LABEL: Record<ItemQuality, string> = { normal: 'Normal', rare: 'Raro', epic: 'Épico' };
 
 export interface ItemUse {
   heal?: number;
@@ -105,6 +115,12 @@ export interface ItemDef {
   use?: ItemUse;
   /** Amuleto que protege os itens, o dinheiro e a mochila na morte (e some quando o personagem morre). */
   protectsOnDeath?: boolean;
+  /** Qualidade (só equipamentos; ausente = Normal). */
+  quality?: ItemQuality;
+  /** Id da versão Normal desta peça (nas versões Rara e Épica). */
+  baseId?: ItemId;
+  /** Nível do item (faixa de poder) usado para os atributos; padrão = minLevel. */
+  itemLevel?: number;
 }
 
 // ------------------------------------------------------------------ magias

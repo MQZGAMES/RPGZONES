@@ -59,7 +59,7 @@ function levelUp(sim: GameSimulation, level = 20, magic = 12) {
   const c = sim.world.player.character;
   c.level = level;
   c.skills.magic.level = magic;
-  sim.world.player.stats = { ...sim.world.player.stats, magicLevel: magic, maxMana: 999 };
+  sim.world.player.stats = { ...sim.world.player.stats, maxMana: 999 };
   c.mana = 999;
 }
 

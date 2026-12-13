@@ -1,8 +1,10 @@
-// Atributos derivados: combinam vocação, nível, skills, equipamentos e buffs ativos.
+// Atributos derivados: combinam vocação, nível, equipamentos e buffs ativos.
+// RPGZONES: não existem skills treinadas. Ataque, Bloqueio, Poder mágico e Crítico vêm só dos equipamentos; as
+// fórmulas de combate continuam lendo `skills` (espada/machado/clava/distância = 10 + Ataque, escudo = 10 + Bloqueio).
 // São recalculados sempre que algo muda, garantindo atualização imediata após trocar equipamento.
 import type { CharacterState } from '../entities/character';
 import type { BuffKind, EquipSlot, SkillId, WeaponStats } from '../entities/definitions';
-import { EQUIP_SLOTS, SKILL_IDS } from '../entities/definitions';
+import { EQUIP_SLOTS } from '../entities/definitions';
 import type { GameData } from '../entities/gameData';
 
 export interface ActiveBuff {
@@ -21,9 +23,15 @@ export interface DerivedStats {
   maxMana: number;
   armor: number;
   shieldDefense: number;
-  magicLevel: number;
-  /** Magic Level convertido pela escala da vocação: é o que as fórmulas das magias usam. */
+  /** Soma dos atributos dos equipamentos. */
+  attack: number;
+  block: number;
+  power: number;
+  /** Chance de acerto crítico (0..MAX_CRIT): ×CRIT_MULTIPLIER no ataque básico e nas magias de dano. */
+  critChance: number;
+  /** Poder mágico: base da vocação + Poder dos equipamentos; é o que as fórmulas das magias e varinhas usam. */
   magicPower: number;
+  /** Nível efetivo usado pelas fórmulas de combate (derivado dos atributos; `magic` fica sempre 0). */
   skills: Record<SkillId, number>;
   speed: number;
   attackIntervalMs: number;
@@ -34,6 +42,10 @@ export interface DerivedStats {
   /** Bônus no dano do ataque básico com arma (corpo a corpo e distância), ex.: Foco do Caçador (+100%). */
   basicDamageBonus: number;
 }
+
+/** Piso das "skills" de combate: o mesmo nível inicial do sistema antigo. */
+export const ATTRIBUTE_FLOOR = 10;
+export const MAX_CRIT = 0.3;
 
 const UNARMED: ResolvedWeapon = { itemId: null, kind: 'melee', skill: 'club', attack: 7, range: 1, element: 'physical' };
 
@@ -64,8 +76,10 @@ export function computeStats(data: GameData, c: CharacterState, buffs: readonly 
   let shieldDefense = 0;
   // cada nível soma um pouquinho de velocidade (+0,0125 tiles/s, até +1,0 no nível 81): quem tem muito mais nível alcança quem tem pouco
   let speed = voc.baseSpeed + levelSpeedBonus(c.level);
-  const skills = {} as Record<SkillId, number>;
-  for (const s of SKILL_IDS) skills[s] = c.skills[s].level;
+  let attack = 0;
+  let block = 0;
+  let power = 0;
+  let crit = 0;
   let weapon: ResolvedWeapon = UNARMED;
   for (const slot of EQUIP_SLOTS as readonly EquipSlot[]) {
     const stack = c.equipment[slot];
@@ -79,11 +93,22 @@ export function computeStats(data: GameData, c: CharacterState, buffs: readonly 
       maxHealth += b.maxHealth ?? 0;
       maxMana += b.maxMana ?? 0;
       speed += b.speed ?? 0;
-      if (b.magicLevel) skills.magic += b.magicLevel;
-      if (b.skills) for (const [k, v] of Object.entries(b.skills)) skills[k as SkillId] += v ?? 0;
+      attack += b.attack ?? 0;
+      block += b.block ?? 0;
+      power += b.power ?? 0;
+      crit += b.crit ?? 0;
     }
     if (slot === 'mainHand' && def.weapon) weapon = { itemId: def.id, ...def.weapon };
   }
+  const melee = ATTRIBUTE_FLOOR + attack;
+  const skills: Record<SkillId, number> = {
+    sword: melee,
+    axe: melee,
+    club: melee,
+    distance: melee,
+    shielding: ATTRIBUTE_FLOOR + block,
+    magic: 0,
+  };
   speed += sumBuff(buffs, 'haste');
   const attackSpeed = Math.min(0.5, sumBuff(buffs, 'attackSpeed'));
   const baseInterval = weapon.attackIntervalMs ?? voc.attackIntervalMs;
@@ -92,8 +117,11 @@ export function computeStats(data: GameData, c: CharacterState, buffs: readonly 
     maxMana,
     armor,
     shieldDefense,
-    magicLevel: skills.magic,
-    magicPower: magicPowerFor(skills.magic, voc),
+    attack,
+    block,
+    power,
+    critChance: Math.min(MAX_CRIT, crit / 100),
+    magicPower: magicPowerFor(power, voc),
     skills,
     speed,
     attackIntervalMs: Math.round(baseInterval * (1 - attackSpeed)),
@@ -105,13 +133,13 @@ export function computeStats(data: GameData, c: CharacterState, buffs: readonly 
   };
 }
 
-/** Valor efetivo da skill usada pela arma (varinhas usam Magic Level). */
+/** Valor efetivo usado pela arma (varinhas e cajados usam o Poder mágico). */
 export function weaponSkillLevel(stats: DerivedStats): number {
-  return stats.weapon.skill === 'magic' ? stats.magicLevel : stats.skills[stats.weapon.skill];
+  return stats.weapon.skill === 'magic' ? stats.magicPower : stats.skills[stats.weapon.skill];
 }
 
-/** Poder mágico de um Magic Level nesta vocação (ML × peso + base). */
-export function magicPowerFor(ml: number, voc: { magicPower?: { perLevel: number; base: number } }): number {
+/** Poder mágico: Poder dos equipamentos × peso + base da vocação. */
+export function magicPowerFor(power: number, voc: { magicPower?: { perLevel: number; base: number } }): number {
   const k = voc.magicPower ?? { perLevel: 1, base: 0 };
-  return ml * k.perLevel + k.base;
+  return power * k.perLevel + k.base;
 }

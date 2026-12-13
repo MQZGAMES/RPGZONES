@@ -21,7 +21,7 @@ export function SpellBookPanel({ onClose }: { onClose: () => void }) {
     <Panel title="Grimório" onClose={onClose} icon="ui_book" wide>
       <div className="mb-2 flex items-center gap-2">
         <p className="flex-1 text-[12px] text-muted">
-          Magias gastam mana, têm recarga e evoluem seu Magic Level. Coloque cada magia num atalho (1–9).
+          Magias gastam mana e têm recarga; a força vem do Poder mágico dos seus equipamentos. Coloque cada magia num atalho (1–9).
         </p>
         <PixelButton
           className="!border-[6px] px-1 text-[11px]"
@@ -54,7 +54,6 @@ export function SpellBookPanel({ onClose }: { onClose: () => void }) {
                 <span>{TARGET_LABEL[s.target]}</span>
                 <span className={s.unlocked ? '' : 'text-hp-light'}>
                   Nível {s.minLevel}
-                  {s.minMagicLevel > 0 ? ` · ML ${s.minMagicLevel}` : ''}
                 </span>
               </div>
               <div className="mt-1 flex items-center gap-1">

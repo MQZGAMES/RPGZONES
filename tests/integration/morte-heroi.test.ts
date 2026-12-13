@@ -192,7 +192,6 @@ describe('magias de criar poção', () => {
       c.skills.magic.level = 30;
       sim.update(16);
       w.player.stats.maxMana = 2000;
-      w.player.stats.magicLevel = 30;
       c.mana = 2000;
       expect(GAME_DATA.spells[spell]!.manaCost).toBe(cost);
       expect(castSpell(w, spell)).toBe(true);
@@ -208,7 +207,6 @@ describe('magias de criar poção', () => {
     c.level = 40;
     c.skills.magic.level = 30;
     sim.update(16);
-    w.player.stats.magicLevel = 30;
     c.mana = 2000;
     for (let i = 0; i < c.inventory.length; i++) c.inventory[i] = { itemId: 'sword_iron', count: 1 };
     expect(castSpell(w, 'conjure_mana')).toBe(false);

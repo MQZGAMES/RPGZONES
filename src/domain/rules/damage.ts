@@ -99,3 +99,12 @@ export function blockChance(shielding: number, shieldDefense: number, base: numb
   if (shieldDefense <= 0) return 0;
   return Math.min(cap, base + shielding * perSkill + shieldDefense * 0.01);
 }
+
+/** Multiplicador do acerto crítico (RPGZONES: a chance vem do atributo Crítico dos equipamentos). */
+export const CRIT_MULTIPLIER = 1.5;
+
+/** Aplica o crítico; sem chance (0) não consome o gerador aleatório, mantendo as simulações antigas idênticas. */
+export function applyCrit(raw: number, critChance: number, rng: Rng): number {
+  if (critChance <= 0 || !rng.chance(critChance)) return raw;
+  return Math.round(raw * CRIT_MULTIPLIER);
+}

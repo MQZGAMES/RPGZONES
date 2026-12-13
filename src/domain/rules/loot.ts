@@ -1,6 +1,6 @@
 // Geração de loot por tabela de chances, com RNG injetado (testável e reprodutível).
 import type { ItemStack } from '../entities/character';
-import type { MonsterDef } from '../entities/definitions';
+import type { ItemDef, MonsterDef } from '../entities/definitions';
 import type { Rng } from '../value-objects/rng';
 
 export interface LootResult {
@@ -23,4 +23,28 @@ export function rollLoot(monster: MonsterDef, rng: Rng): LootResult {
 
 export function createLootGenerator(rng: Rng): LootGenerator {
   return { roll: (m) => rollLoot(m, rng) };
+}
+
+/** Chance de a peça sair Rara/Épica (RPGZONES); chefes e elites dão bem mais. */
+export const QUALITY_DROP = {
+  normal: { rare: 0.12, epic: 0.025 },
+  elite: { rare: 0.35, epic: 0.12 },
+} as const;
+
+/** Troca as peças de equipamento do loot pela versão Rara ou Épica, conforme a sorte. */
+export function rollLootQuality(
+  items: readonly ItemStack[],
+  defs: Readonly<Record<string, ItemDef>>,
+  elite: boolean,
+  rng: Rng,
+): ItemStack[] {
+  const odds = elite ? QUALITY_DROP.elite : QUALITY_DROP.normal;
+  return items.map((s) => {
+    const def = defs[s.itemId];
+    if (!def || def.quality !== 'normal') return s;
+    const r = rng.next();
+    const q = r < odds.epic ? 'epic' : r < odds.epic + odds.rare ? 'rare' : null;
+    const id = q ? `${s.itemId}_${q}` : null;
+    return id && defs[id] ? { ...s, itemId: id } : s;
+  });
 }

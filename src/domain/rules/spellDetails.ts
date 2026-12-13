@@ -9,7 +9,7 @@ export function spellDetails(s: SpellDef, magicPower?: { perLevel: number; base:
   const lines: string[] = [];
   if (s.formula) {
     const f = s.formula;
-    const power = f.kind === 'magic' ? 'PM' : f.kind === 'distance' ? 'skill de distância' : 'skill da arma';
+    const power = f.kind === 'magic' ? 'PM' : '(10 + Ataque)';
     const sum = `${n(f.levelFactor)} × nível + ${n(f.powerFactor)} × ${power}`;
     const formula =
       f.kind === 'magic'
@@ -22,8 +22,8 @@ export function spellDetails(s: SpellDef, magicPower?: { perLevel: number; base:
     lines.push(
       `${s.effect === 'heal' ? 'Cura' : 'Dano'}: ${formula}${wand} × bônus da vocação × (${n(f.min)} a ${n(f.max)}). Resultado arredondado.`,
     );
-    const pm = magicPower ? `${n(magicPower.perLevel)} × ML + ${n(magicPower.base)} na sua vocação` : 'Magic Level × peso da vocação + base';
-    const ml = f.kind === 'magic' ? `; PM = poder mágico = ${pm}; ML = Magic Level` : '';
+    const pm = magicPower ? `${n(magicPower.base)} da sua vocação + Poder dos equipamentos` : 'base da vocação + Poder dos equipamentos';
+    const ml = f.kind === 'magic' ? `; PM = poder mágico = ${pm}` : '; Ataque = soma do Ataque dos equipamentos';
     lines.push(
       s.effect === 'heal'
         ? `Recuperação limitada à vida máxima${ml}.`

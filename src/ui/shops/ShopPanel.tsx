@@ -4,7 +4,7 @@ import { useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
 import type { ItemView } from '../../integration/game-ui-bridge/snapshot';
 import { ItemIcon, Panel, PixelButton } from '../common/primitives';
 import { ItemDetails, statDiff } from '../inventory/InventoryPanel';
-import { DiffParts, ItemStats } from '../inventory/ItemCell';
+import { DiffParts, ItemStats, qualityStyle } from '../inventory/ItemCell';
 import { MARKET_CATEGORIES, type MarketCategoryId } from '../../domain/rules/marketCatalog';
 
 type CategoryFilter = 'all' | MarketCategoryId | 'other';
@@ -127,7 +127,7 @@ export function ShopPanel() {
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   {tab === 'sell' && (o.item.kept || o.sellable < o.owned) && <ItemIcon icon="ui_lock" size={12} title={o.item.kept ? 'Venda travada' : `${o.owned - o.sellable} travado(s)`} />}
-                  <span className="min-w-0 truncate text-[13px]">{o.item.name}</span>
+                  <span className="min-w-0 truncate text-[13px]" style={qualityStyle(o.item)}>{o.item.name}</span>
                   <ItemStats item={o.item} size="md" />
                   {o.item.slot && <ShopDiff item={o.item} equipped={eq[o.item.slot]} />}
                 </span>
