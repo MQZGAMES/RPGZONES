@@ -11,8 +11,10 @@ Versão do Rpgzim sem skills de personagem. O personagem evolui pelo **nível**;
    - **Bloqueio** — defesa do escudo (equivale a Shielding = 10 + Bloqueio).
    - **Poder mágico** — PM = base da vocação (Sorcerer/Druid 22, Paladin 16, Knight 12) + Poder das peças + nível.
    - **Crítico** — chance de golpe/magia de dano ×1,5 (até 30%). Vida, mana e velocidade continuam como bônus.
-3. **Orçamento por nível:** cada peça recebe `5 × nível^0,45` pontos repartidos pelo papel da peça (arma → Ataque,
-   varinha/cajado → Poder, escudo → Bloqueio, armaduras e joias por vocação). Assim todas as faixas têm peças úteis.
+3. **Orçamento por nível:** cada peça recebe `máx(5 × nível^0,45; 0,9 × nível)` pontos repartidos pelo papel da peça
+   (arma → Ataque e escudo → Bloqueio com peso 1,2; varinha/cajado → Poder com peso 0,7;
+   armaduras e joias por vocação). Assim todas as faixas têm peças úteis, e o conjunto do nível rende o mesmo que a
+   skill do sistema antigo (≈ 10 + 1,1 × nível).
 4. **Qualidade:** Normal (cinza), **Raro** (azul) e **Épico** (roxo).
    - Raro: atributos ×1,3, dano/ataque da arma ×1,12, armadura/defesa ×1,15, 1 bônus extra, preço ×3.
    - Épico: atributos ×1,6, dano/ataque da arma ×1,25, armadura/defesa ×1,3, 2 bônus extras mais fortes, preço ×8.
@@ -32,7 +34,7 @@ Versão do Rpgzim sem skills de personagem. O personagem evolui pelo **nível**;
 | 1 | Itens com qualidade (Normal/Raro/Épico) e atributos | feito |
 | 2 | Fim dos skills: fórmulas usando atributos do equipamento, crítico | feito |
 | 3 | Monstros novos por zona, chefes de elite, drops de equipamento por faixa | feito |
-| 4 | Equilíbrio fino por simulação longa (por vocação) | a fazer |
+| 4 | Equilíbrio por simulação (`tests/tools/zones-progress.test.ts`, comparado ao Rpgzim) | feito: XP/h com equipamento Normal do nível ≈ 105% (nv 8), 91% (nv 25), 80–94% (nv 50), 66–75% (nv 80) do original; Raro e Épico cobrem o resto |
 
 ## Código
 
