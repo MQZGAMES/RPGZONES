@@ -4,10 +4,18 @@
 import type { ItemDef, ItemQuality, ShopDef, StatBonuses } from '../domain/entities/definitions';
 import { QUALITY_LABEL } from '../domain/entities/definitions';
 
-/** Orçamento de atributos de um item do nível L (≈ a skill típica do sistema antigo menos o piso de 10). */
+/**
+ * Orçamento de atributos de um item do nível L. Curva medida contra o sistema antigo (skill ≈ 10 + 1,1·nível, Magic
+ * Level ≈ 1,1·nível nos magos): até o nível ~22 vale 5·L^0,45; depois cresce linear (0,9·L), senão o conjunto do nível
+ * 80 rendia ~40% da força antiga e a caçada caía pela metade.
+ */
 export function attributeBudget(level: number): number {
-  return 5 * Math.max(1, level) ** 0.45;
+  const L = Math.max(1, level);
+  return Math.max(5 * L ** 0.45, 0.9 * L);
 }
+
+/** Parte do orçamento que vira Ataque numa arma (a arma carrega quase toda a "skill" de quem bate). */
+export const WEAPON_ATTACK_SHARE = 1.2;
 
 const MAGES = new Set(['sorcerer', 'druid']);
 const SLOT_WEIGHT: Partial<Record<string, number>> = { body: 0.15, head: 0.1, legs: 0.1, feet: 0.05, ring: 0.2, amulet: 0.1 };
@@ -32,10 +40,10 @@ export function attributeShares(i: ItemDef): Attr {
   const fighter = voc.length > 0 && voc.every((v) => !MAGES.has(v));
   const base = i.baseId ?? i.id;
   if (i.weapon) {
-    if (i.weapon.kind === 'wand') return { power: 0.5 };
-    return { attack: 0.8 };
+    if (i.weapon.kind === 'wand') return { power: 0.7 };
+    return { attack: WEAPON_ATTACK_SHARE };
   }
-  if (i.type === 'shield') return { block: 0.7 };
+  if (i.type === 'shield') return { block: 1.2 }; // o escudo carrega o "Shielding" de quem segura a linha
   if (i.type === 'spellbook') return { power: 0.3 };
   const s = SLOT_WEIGHT[i.slot ?? ''] ?? 0;
   if (i.slot === 'ring' || i.slot === 'amulet') {
