@@ -84,10 +84,9 @@ describe('Grito de Guerra do Knight atrai os monstros', () => {
     monster.state = 'attacking';
     // o Knight conjura o Grito de Guerra (magia de área com isca)
     h.character.mana = 999;
-    h.stats.magicLevel = 5;
     h.character.level = 10;
     h.character.skills.magic.level = 5;
-    h.stats = { ...h.stats, magicLevel: 5 };
+    h.stats = { ...h.stats };
     // o conjurador é o herói: a conjuração roda no contexto dele
     const cast = asActor(w, h, () => sim.castSpell('war_cry'));
     expect(cast).toBe(true);

@@ -202,7 +202,7 @@ describe('vocações', () => {
     const p = w.player;
     p.character.level = 6;
     p.character.skills.magic.level = 3;
-    p.stats = { ...p.stats, magicLevel: 3 };
+    p.stats = { ...p.stats };
     p.character.mana = 999;
     party(sim, p.id, [p.id, h.id]);
     h.brain.nextThinkAt = Infinity;

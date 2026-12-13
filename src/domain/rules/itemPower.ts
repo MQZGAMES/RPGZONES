@@ -20,14 +20,16 @@ export function itemDefense(def: ItemDef): number | null {
 /** Pontuação geral para comparar itens do mesmo slot (ataque domina em armas). */
 export function itemScore(def: ItemDef): number {
   const b = def.bonuses;
-  const skills = Object.values(b?.skills ?? {}).reduce((s, v) => s + (v ?? 0), 0);
   return (
     (itemAttack(def) ?? 0) * 100 +
     (itemDefense(def) ?? 0) * 10 +
     (b?.maxHealth ?? 0) / 2 +
     (b?.maxMana ?? 0) / 2 +
-    (b?.magicLevel ?? 0) * 15 +
-    skills * 5 +
+    // atributos de combate (RPGZONES): 1 ponto de Ataque/Bloqueio ≈ 1 ponto da antiga skill
+    (b?.attack ?? 0) * 12 +
+    (b?.block ?? 0) * 10 +
+    (b?.power ?? 0) * 15 +
+    (b?.crit ?? 0) * 10 +
     (b?.speed ?? 0) * 20
   );
 }

@@ -24,7 +24,7 @@ export function installDebugApi(session: GameSession, getGame?: () => Phaser.Gam
     fps: () => session.local.get().fps,
     player: () => {
       const p = sim.world.player;
-      return { x: p.x, y: p.y, hp: p.character.health, mana: p.character.mana, level: p.character.level, xp: p.character.experience, gold: p.character.gold, target: p.targetId, dead: p.dead, ml: p.character.skills.magic, inventory: p.character.inventory.filter(Boolean), equipment: p.character.equipment, vocation: p.character.vocation };
+      return { x: p.x, y: p.y, hp: p.character.health, mana: p.character.mana, level: p.character.level, xp: p.character.experience, gold: p.character.gold, target: p.targetId, dead: p.dead, attack: p.stats.attack, power: p.stats.magicPower, inventory: p.character.inventory.filter(Boolean), equipment: p.character.equipment, vocation: p.character.vocation };
     },
     monsters: () => [...sim.world.monsters.values()].map((m) => ({ id: m.id, type: m.def.id, x: m.x, y: m.y, hp: m.hp, alive: m.alive, state: m.state })),
     npcs: () => [...sim.world.npcs.values()].map((n) => ({ id: n.id, x: n.x, y: n.y })),

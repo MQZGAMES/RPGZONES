@@ -2,6 +2,7 @@
 import type { ItemDef } from '../domain/entities/definitions';
 import { GEAR_ITEMS } from './items.gear';
 import { adjustedPrice } from './pricing';
+import { qualityVariants, withAttributes } from './quality';
 import { TROPHY_ITEMS } from './monsters.late';
 import { SOUTH_TROPHY_ITEMS } from './monsters.south';
 
@@ -796,7 +797,7 @@ const list: ItemDef[] = [
   {
     id: 'spellbook_adept',
     name: 'Tomo do Adepto',
-    description: 'Fórmulas avançadas (+60 de mana, +1 Magic Level).',
+    description: 'Fórmulas avançadas (+60 de mana e Poder mágico).',
     type: 'spellbook',
     icon: 'item_spellbook_adept',
     value: 1300,
@@ -804,12 +805,12 @@ const list: ItemDef[] = [
     defense: 9,
     minLevel: 9,
     vocations: MAGES,
-    bonuses: { maxMana: 60, magicLevel: 1 },
+    bonuses: { maxMana: 60 },
   },
   {
     id: 'spellbook_master',
     name: 'Códice do Arquimago',
-    description: 'Segredos de mestres antigos (+110 de mana, +2 Magic Level).',
+    description: 'Segredos de mestres antigos (+110 de mana e Poder mágico).',
     type: 'spellbook',
     icon: 'item_spellbook_master',
     value: 4200,
@@ -817,7 +818,7 @@ const list: ItemDef[] = [
     defense: 13,
     minLevel: 16,
     vocations: MAGES,
-    bonuses: { maxMana: 110, magicLevel: 2 },
+    bonuses: { maxMana: 110 },
   },
   // ---------------------------------------------------------------- armaduras
   {
@@ -843,7 +844,6 @@ const list: ItemDef[] = [
     armor: 9,
     minLevel: 12,
     vocations: ['paladin'],
-    bonuses: { skills: { distance: 2 } },
   },
   {
     id: 'armor_plate',
@@ -886,7 +886,7 @@ const list: ItemDef[] = [
   {
     id: 'robe_archmage',
     name: 'Manto do Arquimago',
-    description: 'Tecido estrelado (+90 de mana, +1 Magic Level).',
+    description: 'Tecido estrelado (+90 de mana e Poder mágico).',
     type: 'armor',
     icon: 'item_robe_archmage',
     value: 4600,
@@ -894,7 +894,7 @@ const list: ItemDef[] = [
     armor: 5,
     minLevel: 16,
     vocations: MAGES,
-    bonuses: { maxMana: 90, magicLevel: 1 },
+    bonuses: { maxMana: 90 },
   },
   {
     id: 'helmet_steel',
@@ -998,26 +998,24 @@ const list: ItemDef[] = [
   {
     id: 'ring_power',
     name: 'Anel da Força',
-    description: 'Aumenta a perícia com armas (+2 em skills de combate).',
+    description: 'Aumenta o Ataque de quem luta com armas.',
     type: 'ring',
     icon: 'item_ring_power',
     value: 1600,
     slot: 'ring',
     minLevel: 8,
     vocations: FIGHTERS,
-    bonuses: { skills: { sword: 2, axe: 2, club: 2, distance: 2 } },
   },
   {
     id: 'ring_wisdom',
     name: 'Anel da Sabedoria',
-    description: 'Clareia a mente do conjurador (+2 Magic Level).',
+    description: 'Clareia a mente do conjurador (Poder mágico).',
     type: 'ring',
     icon: 'item_ring_wisdom',
     value: 1600,
     slot: 'ring',
     minLevel: 8,
     vocations: MAGES,
-    bonuses: { magicLevel: 2 },
   },
   {
     id: 'ring_life',
@@ -1045,14 +1043,14 @@ const list: ItemDef[] = [
   {
     id: 'amulet_archmage',
     name: 'Amuleto do Arquimago',
-    description: 'Rubi arcano (+120 de mana, +1 Magic Level).',
+    description: 'Rubi arcano (+120 de mana e Poder mágico).',
     type: 'amulet',
     icon: 'item_amulet_archmage',
     value: 4000,
     slot: 'amulet',
     minLevel: 15,
     vocations: MAGES,
-    bonuses: { maxMana: 120, magicLevel: 1 },
+    bonuses: { maxMana: 120 },
   },
   // ---------------------------------------------------------------- munição e consumíveis
   {
@@ -1349,6 +1347,8 @@ const list: ItemDef[] = [
   },
 ];
 
+// RPGZONES: cada equipamento ganha atributos de combate e as versões Rara e Épica (ver quality.ts)
+const priced = [...list, ...GEAR_ITEMS, ...TROPHY_ITEMS, ...SOUTH_TROPHY_ITEMS].map((i) => ({ ...i, value: adjustedPrice(i, i.value) }));
 export const ITEMS: Readonly<Record<string, ItemDef>> = Object.fromEntries(
-  [...list, ...GEAR_ITEMS, ...TROPHY_ITEMS, ...SOUTH_TROPHY_ITEMS].map((i) => [i.id, { ...i, value: adjustedPrice(i, i.value) }]),
+  [...priced.map(withAttributes), ...priced.flatMap(qualityVariants)].map((i) => [i.id, i]),
 );

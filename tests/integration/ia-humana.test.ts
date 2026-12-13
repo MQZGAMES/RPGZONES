@@ -17,6 +17,8 @@ import { acceptInvite, invite } from '../../src/game/social/social';
 import { asActor } from '../../src/game/simulation/World';
 import { refreshStats } from '../../src/game/progression/progression';
 import { buildSnapshot } from '../../src/integration/game-ui-bridge/snapshot';
+import { hasLineOfSight } from '../../src/game/combat/combat';
+import { isSolid } from '../../src/game/world/GameMap';
 import { advance, makeSim, T } from '../helpers';
 
 const D = GAME_DATA;
@@ -81,6 +83,7 @@ describe('reação humana', () => {
     h.scope.events.on('itemUsed', (e) => e.itemId.startsWith('potion_health') && used.push(e.itemId));
     asActor(w, h, () => refreshStats(w)); // (atributos do nível 12)
     h.character.mana = h.stats.maxMana;
+    h.cooldowns['gcd:heal'] = 1e12; // RPGZONES: sem ML mínimo o Knight se cura com magia na hora; aqui o teste é a reação da poção
     h.character.health = Math.round(h.stats.maxHealth * 0.36);
     asActor(w, h, () => heroHelpers.survive(w, h));
     expect(used).toHaveLength(0); // percebeu, ainda não reagiu
@@ -98,7 +101,10 @@ describe('reação humana', () => {
   it('depois de matar, olha a tela antes de puxar a próxima criatura', () => {
     const { sim, w, hs } = withHeroes(['boladex'], 15);
     const h = hs[0]!;
-    const wolves = [...w.monsters.values()].filter((m) => m.def.id === 'wolf' && m.alive);
+    // (RPGZONES: com as criaturas novas os spawns mudaram; pega um lobo com visão livre a 3 casas)
+    const wolves = [...w.monsters.values()]
+      .filter((m) => m.def.id === 'wolf' && m.alive)
+      .filter((m) => !isSolid(w.map, m.x - 3, m.y) && hasLineOfSight(w, { x: m.x - 3, y: m.y }, m));
     // só este lobo por perto: com as espécies misturadas, uma criatura mais forte ao lado fazia ele desistir da área
     for (const m of w.monsters.values())
       if (m !== wolves[0] && m.alive && Math.max(Math.abs(m.x - wolves[0]!.x), Math.abs(m.y - wolves[0]!.y)) <= 12) {

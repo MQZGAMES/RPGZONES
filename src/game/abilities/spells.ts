@@ -3,7 +3,7 @@
 import type { SpellDef } from '../../domain/entities/definitions';
 import { chebyshev, type TilePos } from '../../domain/value-objects/position';
 import { remaining, SPELL_GROUP_KEY, spellGroup, startCooldown } from '../../domain/rules/cooldowns';
-import { mitigate, rollRange, spellRange } from '../../domain/rules/damage';
+import { applyCrit, mitigate, rollRange, spellRange } from '../../domain/rules/damage';
 import { castFailMessage, spellCooldownKey, spellManaCost, validateCast } from '../../domain/rules/spells';
 import { isPz, isSolid } from '../world/GameMap';
 import type { MonsterEntity } from '../entities/types';
@@ -47,7 +47,8 @@ export function castCheck(w: World, spell: SpellDef) {
   return validateCast(spell, {
     vocation: c.vocation,
     level: c.level,
-    magicLevel: p.stats.magicLevel,
+    // RPGZONES: sem Magic Level (todas as magias exigem ML 0)
+    magicLevel: 0,
     mana: c.mana,
     dead: p.dead,
     cooldownRemaining: remaining(p.cooldowns, spellCooldownKey(spell), w.now),
@@ -222,7 +223,7 @@ export function castSpell(w: World, spellId: string): boolean {
       mod,
     );
     for (const m of victims) {
-      const raw = rollRange(range, w.rng);
+      const raw = applyCrit(rollRange(range, w.rng), p.stats.critChance, w.rng);
       const res = mitigate(raw, spell.element, { armor: m.def.armor, resistances: m.def.resistances }, w.rng);
       if (spell.slow) {
         m.slowUntil = w.now + spell.slow.durationMs;
@@ -246,7 +247,7 @@ export function castSpell(w: World, spellId: string): boolean {
       // modo PK desligado: a área não acerta quem ele não mirou (a não ser quem o atacou)
       if (a !== actorTarget && !pkIntends(w, p.id, a.id)) continue;
       registerAggression(w, p.id, a.id);
-      const raw = rollRange(range, w.rng);
+      const raw = applyCrit(rollRange(range, w.rng), p.stats.critChance, w.rng);
       const src = actorSource(p);
       asActor(w, a, () => damagePlayer(w, raw, spell.element, src));
       if (spell.slow) {

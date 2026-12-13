@@ -95,9 +95,11 @@ export function shortStats(def: ItemDef): string {
   const b = def.bonuses;
   if (b?.maxHealth) parts.push(`Vida +${b.maxHealth}`);
   if (b?.maxMana) parts.push(`Mana +${b.maxMana}`);
-  if (b?.magicLevel) parts.push(`ML +${b.magicLevel}`);
+  if (b?.attack) parts.push(`Ataque +${b.attack}`);
+  if (b?.block) parts.push(`Bloqueio +${b.block}`);
+  if (b?.power) parts.push(`Poder +${b.power}`);
+  if (b?.crit) parts.push(`Crítico +${b.crit}%`);
   if (b?.speed) parts.push(`Vel +${b.speed}`);
-  for (const [k, v] of Object.entries(b?.skills ?? {})) if (v) parts.push(`${k} +${v}`);
   if (def.twoHanded) parts.push('2 mãos');
   return parts.join(' · ');
 }

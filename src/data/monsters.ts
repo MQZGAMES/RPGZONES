@@ -8,6 +8,7 @@ import { BALANCE } from './balance';
 import { LATE_SPECIES } from './monsters.late';
 import { southSpecies } from './monsters.south';
 import { biomeSpecies } from './monsters.biomes';
+import { zoneSpecies } from './monsters.zones';
 import { GEAR_TIERS } from './gearTiers';
 
 export interface Species {
@@ -79,11 +80,16 @@ export function difficulty(level: number): { hp: number; atk: number; reward: nu
   return { hp, atk, reward: hp * Math.sqrt(atk) };
 }
 
+/** Nível da espécie pela escada de força (faixa + passo). */
+export function speciesLevel(s: Pick<Species, 'tier' | 'step'>): number {
+  return TIER_LEVEL[s.tier]! + s.step * (s.tier === 0 ? 2 : 3);
+}
+
 function build(s: Species): MonsterDef {
   const c = BALANCE.creatures;
   const f = (s.tier >= 4 ? STEP_LATE : STEP)[s.step] * (s.elite ?? 1);
   const pw = tierPower(s.tier);
-  const level = TIER_LEVEL[s.tier]! + s.step * (s.tier === 0 ? 2 : 3);
+  const level = speciesLevel(s);
   const hard = difficulty(level);
   const hp = Math.round(c.baseHealth * pw.hp * f * hard.hp * (c.hpRate ?? 1));
   // dano elemental ignora a armadura: nas faixas tardias (onde a armadura vale muito) ele é menor que o físico
@@ -570,7 +576,8 @@ const list: Species[] = [
 ];
 
 const base: Species[] = [...list, ...LATE_SPECIES, ...southSpecies(GEAR_TIERS)];
-const all: Species[] = [...base, ...biomeSpecies(base)];
+const known: Species[] = [...base, ...biomeSpecies(base)];
+const all: Species[] = [...known, ...zoneSpecies(known, speciesLevel)];
 export const MONSTERS: Readonly<Record<string, MonsterDef>> = Object.fromEntries(
   all.map((s) => [s.id, build(s)]),
 );

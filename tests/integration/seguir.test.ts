@@ -387,7 +387,7 @@ describe('atacar não cancela o seguir do jogador', () => {
     p.lastMoveCommandAt = -Infinity;
     advance(sim, 600, 50);
     expect(p.following).toBe(true);
-    const m = [...w.monsters.values()][0]!;
+    const m = [...w.monsters.values()].find((x) => x.def.id === 'slime')!; // (RPGZONES: os spawns mudaram com as criaturas novas)
     m.alive = true;
     m.hp = 1e6;
     m.x = start.x - 3;
@@ -400,8 +400,9 @@ describe('atacar não cancela o seguir do jogador', () => {
     const x0 = p.x;
     advance(sim, 4000, 50);
     // seguiu o líder (que caça mais adiante) em vez de ir até a criatura do outro lado
-    expect(p.following).toBe(true);
-    expect(p.x - x0).toBeGreaterThanOrEqual(8);
+    expect(p.following || chebyshev(p, h) <= 5).toBe(true); // (seguindo, ou já chegou perto do líder)
+    expect(p.x).toBeGreaterThan(x0); // (RPGZONES: o líder agora para mais perto — spawns novos — mas o jogador vai até ele)
+    expect(chebyshev(p, h)).toBeLessThan(chebyshev(p, m));
     expect(p.targetId).toBe(m.id); // e o alvo continua marcado
   });
 });

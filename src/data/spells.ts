@@ -553,7 +553,7 @@ const list: SpellDef[] = [
     words: 'vita fortis',
     icon: 'spell_second_wind',
     description:
-      'Recupera vida principalmente pelo nível, com uma contribuição menor do Magic Level.',
+      'Recupera vida principalmente pelo nível, com uma contribuição menor do Poder mágico.',
     vocations: ['knight'],
     minLevel: 14,
     minMagicLevel: 0,
@@ -655,7 +655,8 @@ const originals = [
 // poção em `tier` (1 = pequena … 5 = divina), só para ordenar.
 const base = originals;
 
-export const SPELLS: Readonly<Record<string, SpellDef>> = Object.fromEntries(base.map((s) => [s.id, s]));
+// RPGZONES: não existe Magic Level; as magias liberam só pelo nível do personagem
+export const SPELLS: Readonly<Record<string, SpellDef>> = Object.fromEntries(base.map((s) => [s.id, { ...s, minMagicLevel: 0 }]));
 
 /** Magias novas (criação de poções) de cada vocação, na ordem em que vão liberando. */
 export function extraSpellsFor(voc: string): string[] {

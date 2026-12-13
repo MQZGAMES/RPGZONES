@@ -1,6 +1,6 @@
 // Equipamentos e consumíveis do nível 24 ao 100, gerados por fórmula a partir das faixas de gearTiers.ts.
 // A calibração (tests/tools/calibrate.test.ts) mantém a margem de luta parecida em todas as faixas.
-import type { ItemDef, StatBonuses } from '../domain/entities/definitions';
+import type { ItemDef } from '../domain/entities/definitions';
 import type { Element } from '../domain/value-objects/element';
 import { GEAR_TIERS } from './gearTiers';
 
@@ -43,7 +43,6 @@ const PROJECTILE: Record<string, string> = {
 // value: preço ×1,65 por faixa (era 1,8: a renda por abate cresce ~1,6 por faixa e o conjunto passava de 250 para 600
 // abates no fim do jogo)
 export const GROW = { atk: 1.15, arm: 1.12, bonus: 1.2, value: 1.65 } as const;
-const ATK_SKILLS = ['sword', 'axe', 'club', 'distance'] as const;
 
 function build(): ItemDef[] {
   const out: ItemDef[] = [];
@@ -55,7 +54,6 @@ function build(): ItemDef[] {
     const r = (n: number) => Math.round(n);
     const wand = WAND_ELEMENT[k]!;
     const rod = ROD_ELEMENT[k]!;
-    const atkSkills = (n: number): StatBonuses['skills'] => Object.fromEntries(ATK_SKILLS.map((s) => [s, n]));
     const add = (def: Omit<ItemDef, 'minLevel'>) => out.push({ ...def, minLevel: t.level });
     // ---- armas
     add({
@@ -168,7 +166,7 @@ function build(): ItemDef[] {
       slot: 'offHand',
       defense: r(15 * R),
       vocations: MAGES,
-      bonuses: { maxMana: r(130 * H), maxHealth: r(40 * H), magicLevel: 2 + Math.floor(k / 3) },
+      bonuses: { maxMana: r(130 * H), maxHealth: r(40 * H) },
     });
     // ---- armaduras
     add({
@@ -204,7 +202,7 @@ function build(): ItemDef[] {
       slot: 'body',
       armor: r(12 * R),
       vocations: ['paladin'],
-      bonuses: { maxHealth: r(30 * H), skills: { distance: 3 + Math.floor(k / 2) } },
+      bonuses: { maxHealth: r(30 * H) },
     });
     add({
       id: `robe_${t.id}`,
@@ -216,7 +214,7 @@ function build(): ItemDef[] {
       slot: 'body',
       armor: r(6 * R),
       vocations: MAGES,
-      bonuses: { maxMana: r(110 * H), maxHealth: r(70 * H), magicLevel: 1 + Math.floor(k / 3) },
+      bonuses: { maxMana: r(110 * H), maxHealth: r(70 * H) },
     });
     add({
       id: `hat_${t.id}`,
@@ -274,7 +272,6 @@ function build(): ItemDef[] {
       value: r(4200 * V),
       slot: 'ring',
       vocations: FIGHTERS,
-      bonuses: { skills: atkSkills(3 + Math.floor(k / 2)) },
     });
     add({
       id: `ring_wisdom_${t.id}`,
@@ -285,7 +282,6 @@ function build(): ItemDef[] {
       value: r(4200 * V),
       slot: 'ring',
       vocations: MAGES,
-      bonuses: { magicLevel: 3 + Math.floor(k / 2) },
     });
     add({
       id: `amulet_guard_${t.id}`,
@@ -307,7 +303,7 @@ function build(): ItemDef[] {
       value: r(4200 * V),
       slot: 'amulet',
       vocations: MAGES,
-      bonuses: { maxMana: r(150 * H), magicLevel: 2 + Math.floor(k / 3) },
+      bonuses: { maxMana: r(150 * H) },
     });
   });
   // ---- poções de alto nível

@@ -95,10 +95,10 @@ describe('validação de magias', () => {
       expect(castFailMessage(r.reason, r.detail).length).toBeGreaterThan(3);
     }
   });
-  it('exige nível e Magic Level mínimos', () => {
+  it('exige nível mínimo; RPGZONES não exige Magic Level', () => {
     const nova = SPELLS['fire_nova']!;
     expect(validateCast(nova, { ...ctx, level: 1 })).toMatchObject({ ok: false, reason: 'level' });
-    expect(validateCast(nova, { ...ctx, magicLevel: 0 })).toMatchObject({ ok: false, reason: 'magicLevel' });
+    expect(validateCast(nova, { ...ctx, magicLevel: 0 }).ok).toBe(validateCast(nova, ctx).ok);
   });
   it('magias de cura funcionam em zona protegida e sem alvo', () => {
     const heal = SPELLS['light_heal']!;

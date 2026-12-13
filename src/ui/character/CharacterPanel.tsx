@@ -4,7 +4,6 @@ import { Bar, Panel, SpriteFrame, formatTime } from '../common/primitives';
 export function CharacterPanel({ onClose }: { onClose: () => void }) {
   const p = useSnap((s) => s.player);
   const stats = useSnap((s) => s.stats);
-  const skills = useSnap((s) => s.skills);
   const buffs = useSnap((s) => s.buffs);
   const row = (k: string, v: string | number) => (
     <div className="flex justify-between border-b border-dusk py-[3px] text-[13px]">
@@ -40,24 +39,18 @@ export function CharacterPanel({ onClose }: { onClose: () => void }) {
           {row('Intervalo de ataque', `${(stats.attackInterval / 1000).toFixed(2)}s`)}
           {row('Armadura', stats.armor)}
           {row('Defesa (escudo)', stats.shieldDefense)}
-          {row('Poder mágico', stats.magicPower.toLocaleString('pt-BR'))}
           {row('Velocidade', p.speed.toFixed(1))}
           {stats.damageReduction > 0 && row('Redução de dano', `${Math.round(stats.damageReduction * 100)}%`)}
         </div>
         <div>
-          <h3 className="mb-1 mt-3 text-[13px] text-gold sm:mt-0">Skills</h3>
-          {skills.map((s) => (
-            <div key={s.id} className="py-[3px]" data-testid={`skill-${s.id}`}>
-              <div className="flex justify-between text-[13px]">
-                <span>{s.label}</span>
-                <span>
-                  {s.level}
-                  {s.level !== s.base && <span className="text-heal"> ({s.base}+{s.level - s.base})</span>}
-                </span>
-              </div>
-              <Bar value={s.pct} max={1} color={s.id === 'magic' ? 'var(--color-mana-light)' : 'var(--color-heal)'} height={3} />
-            </div>
-          ))}
+          <h3 className="mb-1 mt-3 text-[13px] text-gold sm:mt-0">Atributos de combate</h3>
+          <div data-testid="gear-attributes">
+            {row('Ataque', `+${stats.attack}`)}
+            {row('Bloqueio', `+${stats.block}`)}
+            {row('Poder mágico', stats.magicPower.toLocaleString('pt-BR'))}
+            {row('Crítico', `${Math.round(stats.critChance * 100)}%`)}
+          </div>
+          <div className="mt-1 text-[11px] text-muted">Vêm dos equipamentos: peças Raras e Épicas dão mais.</div>
           <h3 className="mb-1 mt-3 text-[13px] text-gold">Histórico</h3>
           {row('Monstros derrotados', p.kills)}
           {row('Mortes', p.deaths)}

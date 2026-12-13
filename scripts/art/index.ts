@@ -7,7 +7,7 @@ import { PixelCanvas } from './lib/canvas.ts';
 import { gridSheet, packAtlas, type AtlasEntry } from './lib/atlas.ts';
 import { buildTileset } from './tiles.ts';
 import { CHARACTERS, FRAME_H, FRAME_W, buildCharacterSheet } from './characters.ts';
-import { BOAR_H, BOAR_W, SLIME_H, SLIME_W, buildBearFrames, buildBoarFrames, buildDragonFrames, buildIceWolfFrames, buildScorpionFrames, buildSlimeFrames, buildSpiderFrames, buildToadFrames, buildWolfFrames, buildDireWolfFrames, buildElderBearFrames, buildRedScorpionFrames, buildBehemothFrames, buildIceDragonFrames, buildFireDrakeFrames, buildElderDragonFrames, buildVoidHorrorFrames, buildBogSlimeFrames, buildMagmaSlimeFrames, buildMarshToadFrames, buildCaveSpiderFrames, buildWidowSpiderFrames, buildHyenaFrames, buildStormWolfFrames, buildRhinoBoarFrames, buildCaveBearFrames, buildWyvernFrames, buildBasiliskFrames, buildCrystalScorpionFrames, buildJackalFrames, buildCrocodileFrames, buildFoxFrames, buildLionessFrames, buildGlacierWolfFrames, buildFieldSpiderFrames, buildJungleSpiderFrames, buildLeechFrames, buildPoisonToadFrames, buildLizardFrames, buildSwampGatorFrames, buildDesertLizardFrames, buildPolarBearFrames, buildRedWyvernFrames } from './monsters.ts';
+import { BOAR_H, BOAR_W, SLIME_H, SLIME_W, buildBearFrames, buildBoarFrames, buildDragonFrames, buildIceWolfFrames, buildScorpionFrames, buildSlimeFrames, buildSpiderFrames, buildToadFrames, buildWolfFrames, buildDireWolfFrames, buildElderBearFrames, buildRedScorpionFrames, buildBehemothFrames, buildIceDragonFrames, buildFireDrakeFrames, buildElderDragonFrames, buildVoidHorrorFrames, buildBogSlimeFrames, buildMagmaSlimeFrames, buildMarshToadFrames, buildCaveSpiderFrames, buildWidowSpiderFrames, buildHyenaFrames, buildStormWolfFrames, buildRhinoBoarFrames, buildCaveBearFrames, buildWyvernFrames, buildBasiliskFrames, buildCrystalScorpionFrames, buildJackalFrames, buildCrocodileFrames, buildFoxFrames, buildLionessFrames, buildGlacierWolfFrames, buildFieldSpiderFrames, buildJungleSpiderFrames, buildLeechFrames, buildPoisonToadFrames, buildLizardFrames, buildSwampGatorFrames, buildDesertLizardFrames, buildPolarBearFrames, buildRedWyvernFrames, buildWildDogFrames, buildLynxFrames, buildSnowBoarFrames, buildFrostSpiderFrames, buildStormDrakeFrames, buildFrostWyrmFrames, buildMeadowScorpionFrames, buildWarthogFrames, buildSandWyvernFrames, buildScorpionKingFrames, buildEmberWolfFrames, buildReedSpiderFrames, buildToxicSlimeFrames, buildJungleBoarFrames, buildBogHydraFrames, buildSpectralWolfFrames, buildHillToadFrames, buildRuinScorpionFrames, buildIronBoarFrames, buildBloodBearFrames, buildAbyssWyvernFrames } from './monsters.ts';
 import { buildObjects } from './objects.ts';
 import { buildIcons } from './icons.ts';
 import { buildFx } from './fx.ts';
@@ -95,6 +95,28 @@ const monsterSheets: [string, PixelCanvas[], number, number, 'blob' | 'quad'][] 
   ['desert_lizard', buildDesertLizardFrames(), 40, 26, 'quad'],
   ['polar_bear', buildPolarBearFrames(), 36, 28, 'quad'],
   ['red_wyvern', buildRedWyvernFrames(), 44, 34, 'quad'],
+  // RPGZONES: uma criatura nova por zona
+  ['wild_dog', buildWildDogFrames(), 32, 24, 'quad'],
+  ['lynx', buildLynxFrames(), 32, 24, 'quad'],
+  ['snow_boar', buildSnowBoarFrames(), BOAR_W, BOAR_H, 'quad'],
+  ['frost_spider', buildFrostSpiderFrames(), 28, 24, 'blob'],
+  ['storm_drake', buildStormDrakeFrames(), 44, 34, 'quad'],
+  ['frost_wyrm', buildFrostWyrmFrames(), 44, 34, 'quad'],
+  ['meadow_scorpion', buildMeadowScorpionFrames(), 32, 26, 'blob'],
+  ['warthog', buildWarthogFrames(), BOAR_W, BOAR_H, 'quad'],
+  ['sand_wyvern', buildSandWyvernFrames(), 44, 34, 'quad'],
+  ['scorpion_king', buildScorpionKingFrames(), 32, 26, 'blob'],
+  ['ember_wolf', buildEmberWolfFrames(), 32, 24, 'quad'],
+  ['reed_spider', buildReedSpiderFrames(), 28, 24, 'blob'],
+  ['toxic_slime', buildToxicSlimeFrames(), SLIME_W, SLIME_H, 'blob'],
+  ['jungle_boar', buildJungleBoarFrames(), BOAR_W, BOAR_H, 'quad'],
+  ['bog_hydra', buildBogHydraFrames(), 44, 34, 'quad'],
+  ['spectral_wolf', buildSpectralWolfFrames(), 32, 24, 'quad'],
+  ['hill_toad', buildHillToadFrames(), 24, 24, 'blob'],
+  ['ruin_scorpion', buildRuinScorpionFrames(), 32, 26, 'blob'],
+  ['iron_boar', buildIronBoarFrames(), BOAR_W, BOAR_H, 'quad'],
+  ['blood_bear', buildBloodBearFrames(), 36, 28, 'quad'],
+  ['abyss_wyvern', buildAbyssWyvernFrames(), 44, 34, 'quad'],
 ];
 for (const [key, frames, fw, fh, kind] of monsterSheets) {
   const file = `mon_${key}.png`;

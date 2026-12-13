@@ -124,7 +124,7 @@ export function HotbarPanel({ onClose }: { onClose: () => void }) {
               key={s.id}
               icon={s.icon}
               label={s.name}
-              sub={s.unlocked ? `${s.manaCost} mana · recarga ${s.cooldownMs / 1000}s` : `libera no nível ${s.minLevel}${s.minMagicLevel ? ` · ML ${s.minMagicLevel}` : ''}`}
+              sub={s.unlocked ? `${s.manaCost} mana · recarga ${s.cooldownMs / 1000}s` : `libera no nível ${s.minLevel}`}
               active={isCur('spell', s.id)}
               dim={!s.unlocked}
               onClick={() => assign({ kind: 'spell', id: s.id })}

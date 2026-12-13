@@ -50,7 +50,6 @@ describe('cura automática', () => {
     invite(w, w.human.id, h.id);
     acceptInvite(w, h.id, w.human.id);
     w.human.character.level = 10;
-    w.human.stats.magicLevel = 5;
     w.human.character.mana = 500;
     w.human.stats.maxMana = 500;
     h.x = w.human.x + 1;
@@ -60,9 +59,9 @@ describe('cura automática', () => {
     w.auto.healGroup = true;
     w.auto.groupBelow = 0.5;
     sim.update(16);
-    w.human.stats.magicLevel = 5;
     w.human.character.mana = 500;
     h.character.health = Math.round(h.stats.maxHealth * 0.3);
+    h.character.mana = 0; // RPGZONES: sem ML mínimo o Knight já se cura sozinho; aqui o teste é a cura do Druida
     const before = h.character.health;
     advance(sim, 600, 50); // o próprio passo da simulação roda a cura automática
     expect(w.human.cooldowns['spell:sap_blessing'] ?? 0).toBeGreaterThan(0);

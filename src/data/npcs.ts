@@ -3,6 +3,7 @@ import type { NpcDef, ShopDef } from '../domain/entities/definitions';
 import { potionBuyback, withLateStock } from './npcs.gear';
 import { ITEMS } from './items';
 import { adjustedPrice } from './pricing';
+import { withQualityBuys } from './quality';
 
 const close = { label: 'Até logo', action: 'close' } as const;
 
@@ -38,7 +39,7 @@ const list: NpcDef[] = [
       },
       {
         id: 'progress',
-        text: 'Magias gastam mana e têm recarga; use a barra de magias ou as teclas 1 a 4. Lutar evolui suas skills, conjurar evolui seu Magic Level e derrotar monstros dá experiência. Venda o loot na vila e compre equipamentos melhores!',
+        text: 'Magias gastam mana e têm recarga; use a barra de magias ou as teclas 1 a 4. Aqui não existem skills: seu Ataque, Bloqueio e Poder mágico vêm dos equipamentos, e peças Raras (azuis) e Épicas (roxas) caem dos monstros com atributos maiores. Derrotar monstros dá experiência. Venda o loot na vila e compre equipamentos melhores!',
         options: [{ label: 'Peço uma bênção', action: 'heal' }, close],
       },
     ],
@@ -384,4 +385,10 @@ const list2: ShopDef[] = [
   },
 ];
 
-export const SHOPS: Readonly<Record<string, ShopDef>> = Object.fromEntries(withLateStock(list2).map((s) => [s.id, s]));
+export const SHOPS: Readonly<Record<string, ShopDef>> = Object.fromEntries(
+  withLateStock(list2)
+    // RPGZONES: sem skills, as armas de treino não servem para nada; as lojas compram as versões Rara e Épica
+    .map((s) => ({ ...s, sells: s.sells.filter((o) => !o.itemId.startsWith('training_')) }))
+    .map((s) => withQualityBuys(s, ITEMS))
+    .map((s) => [s.id, s]),
+);

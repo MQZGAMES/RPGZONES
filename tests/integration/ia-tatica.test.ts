@@ -256,7 +256,10 @@ describe('PK: jogadores perigosos e revanche planejada', () => {
     const sp = r.w.map.spawns.find((s) => s.monsterId === 'wolf')!;
     const p1 = freeNear(r.w, sp.x, sp.y);
     moveTo(r.w, me, p1.x, p1.y);
-    const p2 = freeNear(r.w, p1.x + 4, p1.y);
+    // (perto e à vista: a revanche só vale com linha de visão)
+    const p2 = [4, 3, 5, 2]
+      .flatMap((dx) => [0, 1, -1, 2, -2].map((dy) => ({ x: p1.x + dx, y: p1.y + dy })))
+      .find((p) => !isSolid(r.w.map, p.x, p.y) && !isPz(r.w.map, p.x, p.y) && hasLineOfSight(r.w, p1, p))!;
     moveTo(r.w, foe, p2.x, p2.y);
     for (const m of r.w.monsters.values()) m.alive = false; // só os dois
     heroOnEvent(r.w, me, 'killedBy', { sourceId: foe.id, sourceName: foe.character.name, byPlayer: true });

@@ -986,3 +986,89 @@ export function buildPolarBearFrames(): PixelCanvas[] {
 export function buildRedWyvernFrames(): PixelCanvas[] {
   return dragonSet({ scale: mixRamp(P.red, P.redsand, 0.3), belly: P.dune, membrane: mixRamp(P.red, P.black, 0.35), horn: P.bone, eye: P.gold[4]!, wyvern: true });
 }
+
+// ---------------------------------------------------------------- RPGZONES: uma criatura nova por zona (dez/2026)
+/** Cão Selvagem: pardo, de crina curta. */
+export function buildWildDogFrames(): PixelCanvas[] {
+  return canineSet({ fur: mixRamp(P.leather, P.dirt, 0.5), belly: P.sand[3]!, eye: P.gold[4]!, mane: mixRamp(P.leather, P.black, 0.45) });
+}
+/** Lince da Taiga: cinza-pardo com pintas escuras. */
+export function buildLynxFrames(): PixelCanvas[] {
+  return canineSet({ fur: mixRamp(P.stone, P.dune, 0.45), belly: P.bone[4]!, eye: P.teal[4]!, spots: P.ash[1]! });
+}
+/** Javali das Neves: pelo branco-azulado com geada. */
+export function buildSnowBoarFrames(): PixelCanvas[] {
+  return boarSet({ hide: mixRamp(P.snow, P.stone, 0.35), bristle: mixRamp(P.ice, P.snow, 0.4) });
+}
+/** Aranha de Gelo: azul-cristal com pintas de gelo. */
+export function buildFrostSpiderFrames(): PixelCanvas[] {
+  return spiderSet({ body: mixRamp(P.ice, P.blue, 0.4), mark: P.snow, pattern: 'crystal', glowEyes: true });
+}
+/** Serpe da Tempestade: serpe de gelo, membrana azul-escura e olhos elétricos. */
+export function buildStormDrakeFrames(): PixelCanvas[] {
+  return dragonSet({ scale: mixRamp(P.ice, P.blue, 0.45), belly: P.snow, membrane: mixRamp(P.blue, P.black, 0.4), horn: P.bone, eye: P.gold[5]!, wyvern: true, frost: true });
+}
+/** Wyrm da Nevasca (elite): dragão ancião branco de gelo. */
+export function buildFrostWyrmFrames(): PixelCanvas[] {
+  return dragonSet({ scale: mixRamp(P.snow, P.ice, 0.5), belly: P.ice, membrane: mixRamp(P.teal, P.blue, 0.5), horn: P.bone, eye: P.teal[4]!, elder: true, frost: true });
+}
+/** Escorpião da Campina: pequeno, verde-palha. */
+export function buildMeadowScorpionFrames(): PixelCanvas[] {
+  return scorpionSet({ shell: mixRamp(P.dry, P.green, 0.4), sting: P.gold });
+}
+/** Javali da Savana: cinza-terra de presas claras. */
+export function buildWarthogFrames(): PixelCanvas[] {
+  return boarSet({ hide: mixRamp(P.dirt, P.stone, 0.5), bristle: mixRamp(P.dune, P.leather, 0.5), horn: true });
+}
+/** Serpe da Areia: cor de duna e membrana ocre. */
+export function buildSandWyvernFrames(): PixelCanvas[] {
+  return dragonSet({ scale: mixRamp(P.dune, P.sand, 0.4), belly: P.sand, membrane: mixRamp(P.dirt, P.dune, 0.4), horn: P.bone, eye: P.red[4]!, wyvern: true });
+}
+/** Rei Escorpião (elite): carapaça dourada com brasas. */
+export function buildScorpionKingFrames(): PixelCanvas[] {
+  return scorpionSet({ shell: mixRamp(P.gold, P.redsand, 0.35), sting: P.red, embers: true });
+}
+/** Lobo de Brasa: cinza de cinzas, crina e raios de fogo. */
+export function buildEmberWolfFrames(): PixelCanvas[] {
+  return canineSet({ fur: mixRamp(P.ash, P.black, 0.3), belly: P.fire[2]!, eye: P.fire[5]!, mane: P.fire, bolts: P.fire[4]! });
+}
+/** Aranha do Junco: verde-oliva com a cruz amarelada. */
+export function buildReedSpiderFrames(): PixelCanvas[] {
+  return spiderSet({ body: mixRamp(P.mud, P.green, 0.5), mark: P.dry, pattern: 'cross' });
+}
+/** Slime Tóxico: verde-ácido borbulhante. */
+export function buildToxicSlimeFrames(): PixelCanvas[] {
+  return slimeSet({ body: mixRamp(P.green, P.nature, 0.5), kind: 'bog' });
+}
+/** Javali da Selva: verde-musgo e cerdas escuras. */
+export function buildJungleBoarFrames(): PixelCanvas[] {
+  return boarSet({ hide: mixRamp(P.forest, P.mud, 0.45), bristle: mixRamp(P.forest, P.black, 0.4) });
+}
+/** Hidra do Pântano (elite): serpe roxa-lodo, de olho verde aceso. */
+export function buildBogHydraFrames(): PixelCanvas[] {
+  return dragonSet({ scale: mixRamp(P.purple, P.mud, 0.45), belly: P.mud, membrane: mixRamp(P.purple, P.black, 0.45), horn: P.bone, eye: P.green[4]!, elder: true, glow: P.green[4]! });
+}
+/** Lobo Espectral: pálido-arcano, quase transparente. */
+export function buildSpectralWolfFrames(): PixelCanvas[] {
+  return canineSet({ fur: mixRamp(P.arcane, P.snow, 0.45), belly: P.white, eye: P.arcane[4]!, mane: mixRamp(P.arcane, P.black, 0.4) });
+}
+/** Sapo das Colinas: verde-claro sem verrugas. */
+export function buildHillToadFrames(): PixelCanvas[] {
+  return toadSet(mixRamp(P.grass, P.gold, 0.25), false);
+}
+/** Escorpião das Ruínas: cinza-pedra. */
+export function buildRuinScorpionFrames(): PixelCanvas[] {
+  return scorpionSet({ shell: mixRamp(P.stone, P.marble, 0.3), sting: P.stone });
+}
+/** Javali de Ferro: couraça de placas de ferro e chifre. */
+export function buildIronBoarFrames(): PixelCanvas[] {
+  return boarSet({ hide: mixRamp(P.iron, P.stone, 0.4), bristle: mixRamp(P.steel, P.black, 0.3), plates: true, horn: true });
+}
+/** Urso Presa-de-Sangue (elite): pelagem vinho com cicatrizes. */
+export function buildBloodBearFrames(): PixelCanvas[] {
+  return bearSet({ fur: mixRamp(P.blood, P.leather, 0.4), muzzle: P.ash[1]!, scar: true });
+}
+/** Serpe do Abismo: azul-abissal com brilho arcano. */
+export function buildAbyssWyvernFrames(): PixelCanvas[] {
+  return dragonSet({ scale: mixRamp(P.ash, P.arcane, 0.35), belly: P.arcane, membrane: mixRamp(P.arcane, P.black, 0.6), horn: P.bone, eye: P.arcane[4]!, wyvern: true, glow: P.arcane[4]! });
+}

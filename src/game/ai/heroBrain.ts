@@ -1654,8 +1654,6 @@ function decide(w: World, h: HeroEntity): void {
   if (followingHuman(w, h)) return setMode(w, h, 'follow');
   const human = w.human;
   const humanNear = !human.dead && chebyshev(human, h) <= 10;
-  const skillLag = c.skills.sword.level < 10 + c.level * 1.4 || c.skills.shielding.level < 10 + c.level * 1.1;
-  const canTrain = countItem(c.inventory, TRAINING_WEAPON) > 0 || c.gold >= 60;
   const untried = Object.entries(huntLevels(w)).some(
     ([id, lv]) => !h.brain.areaStats[id] && lv <= c.level + 1,
   );
@@ -1673,13 +1671,7 @@ function decide(w: World, h: HeroEntity): void {
     ['avenge', avenge ? 0.3 + t.bravery * 0.3 + tune.pkBias * 0.5 - t.caution * 0.2 : 0],
     ['hunt', 0.75 + h.brain.mood * 0.1],
     ['explore', untried ? 0.12 + t.bravery * 0.15 : 0],
-    // sem dinheiro para repor as poções: treinar a skill na arma de treino rende mais do que caçar seco
-    [
-      'train',
-      skillLag && canTrain && ROLES[c.vocation].trains
-        ? t.discipline * 0.45 + (potionsOf(w, h) <= LOW_POTIONS && !canResupply(w, h) ? 0.5 : 0)
-        : 0,
-    ],
+    // RPGZONES: sem skills, não existe treino (os atributos vêm dos equipamentos)
     ['social', t.sociability * 0.03 + (humanNear ? 0.04 : 0)], // pouco tempo de praça: a caça é o que rende
     ['invite', canInviteHuman(w, h) ? t.sociability * 0.5 + affinityOf(h, human.id) * 0.4 + tune.groupBias : 0],
     ['raid', raidFoe ? 0.35 + t.bravery * 0.35 + (leads ? 0.25 : 0) + b.mood * 0.1 - t.caution * 0.2 : 0],

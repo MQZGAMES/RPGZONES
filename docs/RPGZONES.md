@@ -4,13 +4,24 @@ Versão do Rpgzim sem skills de personagem. O personagem evolui pelo **nível**;
 
 ## Regras
 
-1. **Sem skills.** Não existem Magic Level, Sword, Axe, Club, Distance, Shielding nem Fist. Magias exigem só nível.
-2. **Equipamento por faixa de nível**, do nível 1 ao fim do jogo, sem buracos grandes entre faixas.
-3. **Qualidade:** Normal, Raro e Épico. A mesma peça cai em qualidades diferentes; a qualidade multiplica os
-   atributos e dá bônus extras sorteados.
-4. **Atributos** (no item, somados pelo equipamento): ataque físico, poder mágico, precisão (distância), defesa,
-   bloqueio, vida, mana, crítico.
-5. Vocações seguem diferentes: cada uma usa os atributos com pesos próprios.
+1. **Sem skills.** Não existem Magic Level, Sword, Axe, Club, Distance, Shielding nem Fist. Nada treina: atacar,
+   apanhar e conjurar não sobem skill, e morrer não tira skill. Magias exigem só nível (e mana).
+2. **Atributos do equipamento** (somados por todas as peças vestidas):
+   - **Ataque** — dano das armas corpo a corpo e de distância (equivale a skill = 10 + Ataque).
+   - **Bloqueio** — defesa do escudo (equivale a Shielding = 10 + Bloqueio).
+   - **Poder mágico** — PM = base da vocação (Sorcerer/Druid 22, Paladin 16, Knight 12) + Poder das peças + nível.
+   - **Crítico** — chance de golpe/magia de dano ×1,5 (até 30%). Vida, mana e velocidade continuam como bônus.
+3. **Orçamento por nível:** cada peça recebe `5 × nível^0,45` pontos repartidos pelo papel da peça (arma → Ataque,
+   varinha/cajado → Poder, escudo → Bloqueio, armaduras e joias por vocação). Assim todas as faixas têm peças úteis.
+4. **Qualidade:** Normal (cinza), **Raro** (azul) e **Épico** (roxo).
+   - Raro: atributos ×1,3, dano/ataque da arma ×1,12, armadura/defesa ×1,15, 1 bônus extra, preço ×3.
+   - Épico: atributos ×1,6, dano/ataque da arma ×1,25, armadura/defesa ×1,3, 2 bônus extras mais fortes, preço ×8.
+   - Bônus extras: vida, mana, crítico ou velocidade (fixos por peça).
+   - Toda peça que cai de um monstro sorteia a qualidade: 12% Rara e 2,5% Épica (elite/chefe: 35% e 12%).
+   - As lojas vendem a versão Normal; Raras e Épicas aparecem para venda de volta quando você tem uma.
+5. **Monstros novos:** uma criatura por zona (20) e um chefe de elite no anel 3 de cada braço (Wyrm da Nevasca,
+   Rei Escorpião, Hidra do Pântano, Urso Presa-de-Sangue). As criaturas novas soltam equipamento da própria faixa de
+   nível (4% por abate); os chefes, 60%, com chance maior de Raro/Épico. Arte gerada por código (`npm run art`).
 6. Save próprio (banco `rpgzones`, chaves `rpgzones:*`, repositório de nuvem `rpgzones-saves`).
 
 ## Fases
@@ -18,7 +29,14 @@ Versão do Rpgzim sem skills de personagem. O personagem evolui pelo **nível**;
 | Fase | Conteúdo | Estado |
 |---|---|---|
 | 0 | Repositório, site e save separados do Rpgzim | feito |
-| 1 | Itens com qualidade e atributos sorteados | em andamento |
-| 2 | Fim dos skills: fórmulas usando atributos do equipamento | em andamento |
-| 3 | Equipamento em todas as faixas, monstros novos, chefes | a fazer |
-| 4 | Equilíbrio por simulação e publicação | a fazer |
+| 1 | Itens com qualidade (Normal/Raro/Épico) e atributos | feito |
+| 2 | Fim dos skills: fórmulas usando atributos do equipamento, crítico | feito |
+| 3 | Monstros novos por zona, chefes de elite, drops de equipamento por faixa | feito |
+| 4 | Equilíbrio fino por simulação longa (por vocação) | a fazer |
+
+## Código
+
+- `src/data/quality.ts` — orçamento de atributos, variantes Rara/Épica, bônus extras, cores.
+- `src/domain/rules/stats.ts` — atributos somados, skill derivada, PM e crítico.
+- `src/domain/rules/loot.ts` — `rollLootQuality` (qualidade do drop).
+- `src/data/monsters.zones.ts` — criaturas e chefes novos; `scripts/art/monsters.ts` — sprites deles.
