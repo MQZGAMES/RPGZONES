@@ -49,10 +49,10 @@ export interface SessionOptions {
   onExit: () => void;
 }
 
-const AUTO_KEY = 'rpgzim:auto';
-const MARKET_KEY = 'rpgzim:market';
+const AUTO_KEY = 'rpgzones:auto';
+const MARKET_KEY = 'rpgzones:market';
 /** Quem o jogador deixou logado/deslogado (id do personagem -> logado?). Sem registro, todos entram logados. */
-export const ONLINE_KEY = 'rpgzim:online';
+export const ONLINE_KEY = 'rpgzones:online';
 
 /** Preferência de login com IA salva neste aparelho. */
 export function onlinePrefs(): Record<string, boolean> {

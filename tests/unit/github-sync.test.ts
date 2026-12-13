@@ -12,7 +12,7 @@ type Data = { savedAt: number; name: string };
 /** API REST do GitHub falsa: usuário, repositórios e a API de conteúdo com sha (409 em sha desatualizado). */
 function fakeGitHub(opts: { token?: string; repos?: Record<string, { private: boolean; push?: boolean }>; canCreate?: boolean; down?: boolean } = {}) {
   const token = opts.token ?? 'tok';
-  const repos = new Map(Object.entries(opts.repos ?? { 'ana/rpgzim-saves': { private: true, push: true } }));
+  const repos = new Map(Object.entries(opts.repos ?? { 'ana/rpgzones-saves': { private: true, push: true } }));
   const files = new Map<string, { content: string; sha: string }>();
   let shaSeq = 0;
   const calls: string[] = [];
@@ -75,7 +75,7 @@ describe('cliente e repositório GitHub', () => {
 
   it('salva, lista, carrega, atualiza com sha e apaga', async () => {
     const gh = fakeGitHub();
-    const repo = new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzim-saves');
+    const repo = new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzones-saves');
     await repo.save('c1', { savedAt: 1, name: 'Ária' }, summary('c1', { savedAt: 1, name: 'Ária' }));
     await repo.save('c1', { savedAt: 2, name: 'Ária' }, summary('c1', { savedAt: 2, name: 'Ária' }));
     expect((await repo.list()).map((s) => [s.slotId, s.name, s.updatedAt])).toEqual([['c1', 'Ária', 2]]);
@@ -86,8 +86,8 @@ describe('cliente e repositório GitHub', () => {
 
   it('outro aparelho gravou antes (sha desatualizado): busca o sha novo e grava', async () => {
     const gh = fakeGitHub();
-    const a = new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzim-saves');
-    const b = new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzim-saves');
+    const a = new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzones-saves');
+    const b = new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzones-saves');
     await a.save('c1', { savedAt: 1, name: 'A' }, summary('c1', { savedAt: 1, name: 'A' }));
     await b.save('c1', { savedAt: 2, name: 'B' }, summary('c1', { savedAt: 2, name: 'B' })); // b não conhecia o sha
     await a.save('c1', { savedAt: 3, name: 'A' }, summary('c1', { savedAt: 3, name: 'A' })); // sha de a ficou velho
@@ -98,11 +98,11 @@ describe('cliente e repositório GitHub', () => {
 describe('conectar conta', () => {
   it('aceita token válido e repositório privado com escrita', async () => {
     const gh = fakeGitHub();
-    const acc = await connectGitHubAccount(' tok ', 'rpgzim-saves', gh.fetchFn);
-    expect(acc).toEqual({ token: 'tok', login: 'ana', avatarUrl: 'https://avatars/ana', repo: 'ana/rpgzim-saves' });
+    const acc = await connectGitHubAccount(' tok ', 'rpgzones-saves', gh.fetchFn);
+    expect(acc).toEqual({ token: 'tok', login: 'ana', avatarUrl: 'https://avatars/ana', repo: 'ana/rpgzones-saves' });
   });
   it('recusa token inválido, repositório público, sem escrita ou inexistente', async () => {
-    await expect(connectGitHubAccount('errado', 'rpgzim-saves', fakeGitHub().fetchFn)).rejects.toThrow(/Token inválido/);
+    await expect(connectGitHubAccount('errado', 'rpgzones-saves', fakeGitHub().fetchFn)).rejects.toThrow(/Token inválido/);
     await expect(connectGitHubAccount('tok', 'pub', fakeGitHub({ repos: { 'ana/pub': { private: false, push: true } } }).fetchFn)).rejects.toThrow(/público/);
     await expect(connectGitHubAccount('tok', 'ro', fakeGitHub({ repos: { 'ana/ro': { private: true, push: false } } }).fetchFn)).rejects.toThrow(/escrita/);
     await expect(connectGitHubAccount('tok', 'novo', fakeGitHub({ repos: {} }).fetchFn)).rejects.toThrow(/não existe/);
@@ -110,8 +110,8 @@ describe('conectar conta', () => {
   it('cria o repositório privado quando o token pode', async () => {
     const gh = fakeGitHub({ repos: {}, canCreate: true });
     const acc = await connectGitHubAccount('tok', '', gh.fetchFn);
-    expect(acc.repo).toBe('ana/rpgzim-saves');
-    expect(gh.repos.get('ana/rpgzim-saves')?.private).toBe(true);
+    expect(acc.repo).toBe('ana/rpgzones-saves');
+    expect(gh.repos.get('ana/rpgzones-saves')?.private).toBe(true);
   });
 });
 
@@ -119,7 +119,7 @@ describe('sincronização local + nuvem', () => {
   const make = (gh: ReturnType<typeof fakeGitHub>, interval = 15000) => {
     const local = new MemorySaveRepository<Data>();
     const sync = new SyncedSaveRepository<Data>(local, (d) => d.savedAt, (id, d) => summary(id, d), interval);
-    sync.setRemote(new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzim-saves'));
+    sync.setRemote(new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzones-saves'));
     return { local, sync };
   };
 
@@ -135,7 +135,7 @@ describe('sincronização local + nuvem', () => {
     expect(puts.length).toBeLessThanOrEqual(2);
     vi.useRealTimers();
     await sync.flushRemote();
-    const remote = new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzim-saves');
+    const remote = new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzones-saves');
     expect((await remote.load('c1'))?.savedAt).toBe(5);
   });
 
@@ -182,9 +182,9 @@ describe('sincronização local + nuvem', () => {
     const local = new MemorySaveRepository<Data>();
     await local.save('old', { savedAt: 3, name: 'Antigo' }, summary('old', { savedAt: 3, name: 'Antigo' }));
     const sync = new SyncedSaveRepository<Data>(local, (d) => d.savedAt, (id, d) => summary(id, d));
-    sync.setRemote(new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzim-saves'));
+    sync.setRemote(new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzones-saves'));
     await sync.syncAll();
-    expect([...gh.files.keys()]).toEqual(['ana/rpgzim-saves:saves/old.json']);
+    expect([...gh.files.keys()]).toEqual(['ana/rpgzones-saves:saves/old.json']);
   });
 });
 
@@ -195,7 +195,7 @@ describe('sincronização a cada minuto', () => {
     const local = new MemorySaveRepository<Data>();
     // impressão digital ignora o carimbo de tempo, como no jogo
     const sync = new SyncedSaveRepository<Data>(local, (d) => d.savedAt, (id, d) => summary(id, d), 60_000, (d) => d.name);
-    sync.setRemote(new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzim-saves'));
+    sync.setRemote(new GitHubSaveRepository<Data>(new GitHubClient('tok', gh.fetchFn), 'ana/rpgzones-saves'));
     const save = (t: number, name: string) => sync.save('c1', { savedAt: t, name }, summary('c1', { savedAt: t, name }));
     const puts = () => gh.calls.filter((c) => c.startsWith('PUT')).length;
     await save(1, 'A');

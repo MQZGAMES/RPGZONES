@@ -1,10 +1,19 @@
-# Rpgzim — Crônicas de Pedraluz
+# RPGZONES — Crônicas de Pedraluz
+
+Versão do [Rpgzim](https://github.com/MQZGAMES/Rpgzim) em que **o poder vem do equipamento**: os personagens não têm
+skills (sem Magic Level, Sword, Axe, Club, Distance, Shielding ou Fist). Cada faixa de nível tem seu equipamento, em
+qualidades Normal, Raro e Épico, e os atributos das peças definem ataque, poder mágico, defesa e bloqueio. Mesmo mapa,
+vocações, heróis e magias do Rpgzim; save próprio (não lê nem altera os saves do Rpgzim).
+
+Plano e andamento: [docs/RPGZONES.md](docs/RPGZONES.md).
+
+**Jogar:** https://mqzgames.github.io/RPGZONES/
+
+> O texto abaixo vem do Rpgzim e descreve a base do jogo. Onde fala de skills e Magic Level, vale o plano acima.
 
 RPG 2D top-down de fantasia medieval, **mobile-first**, para navegador. Mecânicas inspiradas em Tibia
-(alvo + ataque automático, skills que evoluem pelo uso, Magic Level, vocações, loot) e apresentação
+(alvo + ataque automático, vocações, loot) e apresentação
 inspirada nos RPGs de GBA — com **pixel art 100% própria, gerada por código** (nenhum asset de terceiros).
-
-**Jogar:** https://mqzgames.github.io/Rpgzim/
 
 **Instalar como app:** no iPhone/iPad, abra no Safari → Compartilhar → *Adicionar à Tela de Início* (a tela inicial do
 jogo mostra o passo a passo). No Android/Chrome/Edge aparece o botão *Instalar o app*. Instalado, abre em tela cheia

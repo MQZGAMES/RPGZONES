@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(async () => {
     localStorage.clear();
     await new Promise<void>((res) => {
-      const r = indexedDB.deleteDatabase('rpgzim');
+      const r = indexedDB.deleteDatabase('rpgzones');
       r.onsuccess = r.onerror = r.onblocked = () => res();
     });
   });

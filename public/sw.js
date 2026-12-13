@@ -1,9 +1,9 @@
-// Service worker do Rpgzim: deixa o jogo abrir rápido e funcionar sem internet depois da primeira visita.
+// Service worker do RPGZONES: deixa o jogo abrir rápido e funcionar sem internet depois da primeira visita.
 // - Páginas (navegação): rede primeiro (pega a versão nova logo após publicar), cache se estiver offline.
 // - Arquivos estáticos (JS/CSS/imagens/fontes com hash no nome): cache primeiro, atualizando em segundo plano.
 // - Chamadas à API do GitHub (sincronização de saves) nunca passam pelo cache.
 // o build substitui a versão e a lista abaixo por todos os arquivos publicados (ver vite.config.ts)
-const CACHE = 'rpgzim-dev';
+const CACHE = 'rpgzones-dev';
 const PRECACHE = /*__PRECACHE__*/ [];
 const SHELL = ['./', ...PRECACHE];
 
@@ -20,7 +20,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k.startsWith('rpgzones-')).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
