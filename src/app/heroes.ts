@@ -22,7 +22,7 @@ export async function ensureHeroSaves(saves: SaveService, data: GameData): Promi
   }
   // cada personagem da casa é criado uma vez por temporada: se o jogador apagar um, ele não volta. A marca guarda quem já
   // foi criado, para que personagens novos da casa apareçam também para quem já jogava ("1" = só os 4 primeiros)
-  const seededKey = `rpgzim.heroesSeeded.${SEASON}`;
+  const seededKey = `rpgzones.heroesSeeded.${SEASON}`;
   const seeded = seededHeroes(readSeedMark(seededKey));
   const todo = Object.values(data.heroes).filter((h) => !seeded.has(h.slotId));
   if (!todo.length) return reset;

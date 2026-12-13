@@ -3,7 +3,7 @@
 import { GitHubClient, GitHubError } from './GitHubClient';
 import { GitHubSaveRepository } from './GitHubSaveRepository';
 
-export const DEFAULT_SAVE_REPO = 'rpgzim-saves';
+export const DEFAULT_SAVE_REPO = 'rpgzones-saves';
 
 export interface GitHubAccount {
   token: string;

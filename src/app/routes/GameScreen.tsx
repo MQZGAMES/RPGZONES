@@ -12,7 +12,7 @@ import { MapInputLayer } from '../../ui/controls/MapInput';
 import { installDebugApi } from '../debugApi';
 import { resetViewportZoom } from '../preventZoom';
 
-const PREF_KEY = 'rpgzim:prefs';
+const PREF_KEY = 'rpgzones:prefs';
 function loadPrefs(): { zoomBias: number; showFps: boolean; showLog: boolean } {
   try {
     return { zoomBias: 0, showFps: false, showLog: true, ...(JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as object) };

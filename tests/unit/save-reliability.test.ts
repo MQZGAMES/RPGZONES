@@ -80,8 +80,8 @@ describe('save failure recovery', () => {
       },
       clear: () => entries.clear(),
     } satisfies Storage;
-    entries.set('rpgzim:save:broken', '{}');
-    entries.set('rpgzim:save:invalid', '{"summary":{"slotId":"bad","updatedAt":"yesterday"}}');
+    entries.set('rpgzones:save:broken', '{}');
+    entries.set('rpgzones:save:invalid', '{"summary":{"slotId":"bad","updatedAt":"yesterday"}}');
     const repo = new LocalStorageSaveRepository<SaveFile>(storage);
     const c = make();
     const data = toSaveFile(c);

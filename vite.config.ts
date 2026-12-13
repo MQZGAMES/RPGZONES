@@ -13,7 +13,7 @@ import { execSync } from 'node:child_process';
 function precacheServiceWorker(): Plugin {
   let outDir = 'dist';
   return {
-    name: 'rpgzim-precache',
+    name: 'rpgzones-precache',
     apply: 'build',
     configResolved(c) {
       outDir = c.build.outDir;
@@ -32,7 +32,7 @@ function precacheServiceWorker(): Plugin {
       const swPath = join(outDir, 'sw.js');
       const sw = readFileSync(swPath, 'utf8')
         .replace('/*__PRECACHE__*/ []', JSON.stringify(list))
-        .replace("'rpgzim-dev'", `'rpgzim-${Date.now().toString(36)}'`);
+        .replace("'rpgzones-dev'", `'rpgzones-${Date.now().toString(36)}'`);
       writeFileSync(swPath, sw);
     },
   };
