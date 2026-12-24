@@ -11,10 +11,9 @@ import { VOCATION_IDS } from '../../domain/value-objects/ids';
 const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** "09/11 02:57" — vazio quando o save não tem data. */
-const fmtSaved = (at: number) =>
-  at > 0
-    ? new Date(at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-    : '';
+// um formatador só para a lista toda: toLocaleString cria um novo a cada chamada (caro com muitos personagens)
+const savedFormat = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const fmtSaved = (at: number) => (at > 0 ? savedFormat.format(at) : '');
 
 export function TitleScreen({ onNew, onLoad }: { onNew: () => void; onLoad: (slotId: string) => void }) {
   const { saves, data, audio, seasonReset } = useServices();

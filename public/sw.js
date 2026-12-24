@@ -1,6 +1,7 @@
 // Service worker do RPGZONES: deixa o jogo abrir rápido e funcionar sem internet depois da primeira visita.
 // - Páginas (navegação): rede primeiro (pega a versão nova logo após publicar), cache se estiver offline.
-// - Arquivos estáticos (JS/CSS/imagens/fontes com hash no nome): cache primeiro, atualizando em segundo plano.
+// - Arquivos com hash no nome (assets/): nunca mudam, então vêm do cache sem baixar de novo.
+// - Demais arquivos (ícones, manifest): cache primeiro, atualizando em segundo plano.
 // - Chamadas à API do GitHub (sincronização de saves) nunca passam pelo cache.
 // o build substitui a versão e a lista abaixo por todos os arquivos publicados (ver vite.config.ts)
 const CACHE = 'rpgzones-dev';
@@ -46,6 +47,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     // ignoreVary: scripts de módulo mandam "Origin" e o servidor pode responder com "Vary: Origin"
     caches.match(req, { ignoreVary: true }).then((cached) => {
+      if (cached && url.pathname.includes('/assets/')) return cached;
       const network = fetch(req)
         .then((res) => {
           if (res.ok) {

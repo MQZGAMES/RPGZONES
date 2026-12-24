@@ -28,7 +28,8 @@ function precacheServiceWorker(): Plugin {
         }
       };
       walk(outDir);
-      const list = files.filter((f) => f !== './sw.js' && !f.endsWith('.map'));
+      // .woff é só reserva para navegadores sem woff2 (nenhum que rode o jogo): não vale baixar na primeira visita
+      const list = files.filter((f) => f !== './sw.js' && !f.endsWith('.map') && !f.endsWith('.woff'));
       const swPath = join(outDir, 'sw.js');
       const sw = readFileSync(swPath, 'utf8')
         .replace('/*__PRECACHE__*/ []', JSON.stringify(list))

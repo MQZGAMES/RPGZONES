@@ -14,7 +14,12 @@ export class MapView {
     const W = map.width;
     const to2d = (data: Int32Array) => {
       const rows: number[][] = [];
-      for (let y = 0; y < map.height; y++) rows.push(Array.from(data.subarray(y * W, y * W + W)));
+      for (let y = 0; y < map.height; y++) {
+        // cópia direta: bem mais rápida que Array.from sobre um TypedArray
+        const row = new Array<number>(W);
+        for (let x = 0; x < W; x++) row[x] = data[y * W + x]!;
+        rows.push(row);
+      }
       return rows;
     };
     // insertNull: célula vazia (-1) vira null em vez de um objeto Tile. As 12 camadas cobrem o mundo inteiro e quase
