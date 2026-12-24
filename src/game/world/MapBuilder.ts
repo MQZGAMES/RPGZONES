@@ -464,31 +464,32 @@ export class MapBuilder {
   }
 
   // ------------------------------------------------------------------ autotile e montagem final
-  private vertexIs(vx: number, vy: number, t: Terrain, all: boolean): boolean {
-    const cells = [
-      [vx - 1, vy - 1],
-      [vx, vy - 1],
-      [vx - 1, vy],
-      [vx, vy],
-    ];
-    let any = false;
-    let every = true;
-    for (const [cx, cy] of cells) {
-      const x = Math.max(0, Math.min(this.w - 1, cx!));
-      const y = Math.max(0, Math.min(this.h - 1, cy!));
-      const is = this.terrain[this.idx(x, y)] === t;
-      any ||= is;
-      every &&= is;
-    }
-    return all ? every : any;
-  }
+  /**
+   * Autotile por cantos: cada bit é um canto da célula, ligado quando as células que o tocam são do terreno `t`
+   * (todas, com `all`; ao menos uma, sem). Roda ~600 mil vezes por mundo: sem alocar nada.
+   */
   private config(x: number, y: number, t: Terrain, all: boolean): number {
-    return (
-      (this.vertexIs(x, y, t, all) ? 1 : 0) |
-      (this.vertexIs(x + 1, y, t, all) ? 2 : 0) |
-      (this.vertexIs(x, y + 1, t, all) ? 4 : 0) |
-      (this.vertexIs(x + 1, y + 1, t, all) ? 8 : 0)
-    );
+    const { terrain, w } = this;
+    // linhas e colunas vizinhas, repetindo a borda do mapa
+    const x0 = x > 0 ? x - 1 : 0;
+    const x2 = x < w - 1 ? x + 1 : x;
+    const y0 = (y > 0 ? y - 1 : 0) * w;
+    const y1 = y * w;
+    const y2 = (y < this.h - 1 ? y + 1 : y) * w;
+    // vizinhança 3×3 em bits (linha a linha)
+    const near =
+      (terrain[y0 + x0] === t ? 1 : 0) |
+      (terrain[y0 + x] === t ? 2 : 0) |
+      (terrain[y0 + x2] === t ? 4 : 0) |
+      (terrain[y1 + x0] === t ? 8 : 0) |
+      (terrain[y1 + x] === t ? 16 : 0) |
+      (terrain[y1 + x2] === t ? 32 : 0) |
+      (terrain[y2 + x0] === t ? 64 : 0) |
+      (terrain[y2 + x] === t ? 128 : 0) |
+      (terrain[y2 + x2] === t ? 256 : 0);
+    if (near === 0) return 0;
+    if (all) return ((near & 27) === 27 ? 1 : 0) | ((near & 54) === 54 ? 2 : 0) | ((near & 216) === 216 ? 4 : 0) | ((near & 432) === 432 ? 8 : 0);
+    return (near & 27 ? 1 : 0) | (near & 54 ? 2 : 0) | (near & 216 ? 4 : 0) | (near & 432 ? 8 : 0);
   }
 
   build(tileSize = 16): GameMap {

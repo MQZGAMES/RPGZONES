@@ -1,15 +1,32 @@
 // Fluxo de telas: título -> criação de personagem -> jogo (e volta ao título ao sair).
-import { useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { CharacterState } from '../domain/entities/character';
 import type { VocationId } from '../domain/value-objects/ids';
 import { createCharacter } from '../domain/rules/character';
-import { buildWorld } from '../data/maps/world';
+import { PLAYER_START } from '../data/maps/world';
 import { ServicesProvider, useServices } from './providers/services';
 import { TitleScreen } from './routes/TitleScreen';
 import { CreateCharacter } from './routes/CreateCharacter';
-import { GameScreen } from './routes/GameScreen';
 import { loadRosterFor } from './heroes';
 import { onlinePrefs } from '../integration/game-ui-bridge/GameSession';
+
+// o jogo (com o motor gráfico) fica num arquivo à parte: a tela inicial abre sem esperar por ele
+const importGame = () => import('./routes/GameScreen');
+const GameScreen = lazy(() =>
+  importGame().then(
+    (m) => ({ default: m.GameScreen }),
+    (e: unknown) => {
+      // publicaram uma versão nova com a aba aberta: o arquivo antigo sumiu, então recarrega (uma vez só)
+      const key = 'rpgzones:reloaded';
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, '1');
+        window.location.reload();
+      }
+      throw e;
+    },
+  ),
+);
+const loading = <div className="fixed inset-0 flex items-center justify-center text-gold-light">Carregando…</div>;
 
 type Screen = { kind: 'title' } | { kind: 'create' } | { kind: 'game'; character: CharacterState; heroes: CharacterState[]; offline: CharacterState[] } | { kind: 'error'; message: string };
 
@@ -21,10 +38,16 @@ function Screens() {
   const { data, saves, audio } = useServices();
   const [screen, setScreen] = useState<Screen>({ kind: 'title' });
   const toTitle = useCallback(() => setScreen({ kind: 'title' }), []);
+  // com a tela inicial já visível, adianta o download do jogo para o primeiro toque não esperar
+  useEffect(() => {
+    const id = window.setTimeout(() => void importGame().catch(() => undefined), 200);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const create = async (name: string, vocation: VocationId) => {
     audio.unlock();
-    const start = buildWorld().playerStart;
+    // o ponto de partida é constante: montar o mundo inteiro aqui só para lê-lo atrasava a criação do personagem
+    const start = { ...PLAYER_START };
     const c = createCharacter(data, { id: newId(), name, vocation, now: Date.now(), position: start });
     try {
       await saves.save(c);
@@ -55,7 +78,11 @@ function Screens() {
     case 'create':
       return <CreateCharacter onBack={toTitle} onCreate={(n, v) => void create(n, v)} />;
     case 'game':
-      return <GameScreen key={screen.character.id} character={screen.character} heroes={screen.heroes} offline={screen.offline} onExit={toTitle} />;
+      return (
+        <Suspense fallback={loading}>
+          <GameScreen key={screen.character.id} character={screen.character} heroes={screen.heroes} offline={screen.offline} onExit={toTitle} />
+        </Suspense>
+      );
     case 'error':
       return (
         <div className="fixed inset-0 flex items-center justify-center p-4">
@@ -72,7 +99,7 @@ function Screens() {
 
 export function App() {
   return (
-    <ServicesProvider fallback={<div className="fixed inset-0 flex items-center justify-center text-gold-light">Carregando…</div>}>
+    <ServicesProvider fallback={loading}>
       <Screens />
     </ServicesProvider>
   );
