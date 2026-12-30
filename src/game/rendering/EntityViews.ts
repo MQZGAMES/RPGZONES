@@ -1,5 +1,6 @@
 // Representação visual das criaturas. Lê o estado da simulação (posição interpolada, direção,
 // vida) a cada quadro — a renderização nunca é a fonte da verdade.
+import { monsterList } from '../entities/monsterQuery';
 import type Phaser from 'phaser';
 import { renderPos, isMoving } from '../movement/movement';
 import type { HeroEntity, MonsterEntity, Mover, NpcEntity, PlayerEntity } from '../entities/types';
@@ -332,7 +333,7 @@ export class EntityViews {
     // só desenha (sprite, nome e barra) quem está na área visível: poupa muito em aparelhos fracos
     const M = 40;
     const visible = (e: { x: number; y: number }) => !view || (e.x * 16 + 8 >= view.x - M && e.x * 16 + 8 <= view.right + M && e.y * 16 >= view.y - M && e.y * 16 <= view.bottom + M);
-    for (const m of w.monsters.values()) {
+    for (const m of monsterList(w)) {
       let v = this.monsters.get(m.id);
       if (!m.alive || !visible(m)) {
         v?.container.setVisible(false);

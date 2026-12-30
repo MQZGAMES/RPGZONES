@@ -6,6 +6,7 @@
 // Além disso tem memória (quanto cada área rendeu de XP por minuto, onde morreu), uma relação com cada
 // personagem (amizade/rivalidade), decide com um pouco de acaso (improvisa), joga em grupo e, com o PK
 // ligado, pesa se vale atacar alguém (ganho, força relativa, vingança, caveira) — sem motivo, não ataca.
+import { monsterList, monstersOn, monstersWithin } from '../entities/monsterQuery';
 import type { HeroLineKey, ItemDef } from '../../domain/entities/definitions';
 import { chebyshev } from '../../domain/value-objects/position';
 import { addItem, capacityFor, countItem, freeSlots, removeAt } from '../../domain/rules/inventory';
@@ -1163,7 +1164,7 @@ function unstick(w: World, h: HeroEntity): void {
   if (w.now - b.passiveSince < 2500) return;
   b.passiveSince = 0;
   const range = Math.max(1, h.stats.weapon.range);
-  const reachable = [...w.monsters.values()]
+  const reachable = monstersWithin(w, h, range)
     .filter(
       (m) =>
         m.alive && m.targetId === h.id && chebyshev(m, h) <= range && (range <= 1 || hasLineOfSight(w, h, m)),
@@ -1220,9 +1221,7 @@ function fightBack(w: World, h: HeroEntity): void {
   if (leaderOnly(w, h)) return;
   // sem como bater (varinha sem mana e sem mana para magia): ficar "lutando" é ficar parado apanhando — melhor fugir
   if (!canHitNow(w, h)) return;
-  const attackers = [...w.monsters.values()].filter(
-    (m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= Math.max(2, Math.min(5, m.def.attack.range)),
-  );
+  const attackers = monstersOn(w, h.id).filter((m) => chebyshev(m, h) <= Math.max(2, Math.min(5, m.def.attack.range)));
   if (!attackers.length) return;
   const adjacent = attackers.filter((m) => chebyshev(m, h) <= 1).length;
   const stuckMs = w.now - b.lastPos.at;
@@ -1292,7 +1291,7 @@ function exitsOf(w: World, h: HeroEntity): number {
 // ------------------------------------------------------------------ cercado (trap)
 /** As criaturas encostadas, se ele está preso: nenhuma casa em volta livre para pisar e 2+ criaturas encostadas. */
 export function trappedBy(w: World, h: HeroEntity): MonsterEntity[] | null {
-  const ring = [...w.monsters.values()].filter((m) => m.alive && chebyshev(m, h) <= 1);
+  const ring = monstersWithin(w, h, 1);
   if (ring.length < 2) return null;
   for (let dx = -1; dx <= 1; dx++)
     for (let dy = -1; dy <= 1; dy++) if ((dx || dy) && canEnter(w, h.x + dx, h.y + dy, false, h.id)) return null;
@@ -1306,7 +1305,7 @@ export function trappedBy(w: World, h: HeroEntity): MonsterEntity[] | null {
 function wantsBreakout(w: World, h: HeroEntity): boolean {
   if (h.character.vocation !== 'knight' || h.brain.mode === 'retreat') return true;
   const pct = hpPct(h);
-  const ring = [...w.monsters.values()].filter((m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= 1).length;
+  const ring = monstersOn(w, h.id).filter((m) => chebyshev(m, h) <= 1).length;
   return pct < 0.55 || potionsOf(w, h) <= 5 || (ring >= 3 && pct < 0.75 && assess(w, h).margin < 1.2);
 }
 
@@ -1335,7 +1334,7 @@ function breakOut(w: World, h: HeroEntity): boolean {
   }
   // quase cercado (uma saída só e 2+ encostadas): sai pela brecha ANTES de o cerco fechar (morria quem esperava)
   if (!ring && !isMoving(h, w.now) && w.now - (b.nearTrapAt ?? -Infinity) > 1500 && exitsOf(w, h) === 1) {
-    const touching = [...w.monsters.values()].filter((m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= 1);
+    const touching = monstersOn(w, h.id).filter((m) => chebyshev(m, h) <= 1);
     const hold = h.character.vocation === 'knight' && !wantsBreakout(w, h);
     if (touching.length >= 2 && !hold) {
       for (let dx = -1; dx <= 1; dx++)
@@ -1352,7 +1351,7 @@ function breakOut(w: World, h: HeroEntity): boolean {
     // brecha aberta: sai do meio (uma casa com menos criaturas em volta); dali em diante a lógica de sempre
     b.breakoutUntil = 0;
     if (isMoving(h, w.now) || h.path?.length) return false;
-    const foes = [...w.monsters.values()].filter((m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= 2);
+    const foes = monstersOn(w, h.id).filter((m) => chebyshev(m, h) <= 2);
     const touching = (x: number, y: number) => foes.filter((m) => Math.max(Math.abs(m.x - x), Math.abs(m.y - y)) <= 1).length;
     let best: { dx: number; dy: number; n: number } | null = null;
     for (let dx = -1; dx <= 1; dx++)
@@ -1415,9 +1414,7 @@ function survive(w: World, h: HeroEntity): void {
   const pct = hpPct(h);
   // quem está batendo nele: corpo a corpo encostado e atiradores dentro do alcance DELES (antes o corte era 3 tiles:
   // quem atirava de 4 ou mais não contava, e ele só bebia a poção com 25% de vida, sem nunca "ver" o perigo)
-  const attackers = [...w.monsters.values()].filter(
-    (m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= Math.max(2, m.def.attack.range),
-  );
+  const attackers = monstersOn(w, h.id).filter((m) => chebyshev(m, h) <= Math.max(2, m.def.attack.range));
   // apanhando de personagens (PK): conta para a poção e para a cura como as criaturas
   const pvpHit =
     w.social.pvp &&
@@ -2119,7 +2116,7 @@ function hunt(w: World, h: HeroEntity, training: boolean, assisting = false): vo
     // alvo fora do alcance: persegue com Corrida ativa (renovando sempre que possível)
     if (chebyshev(target, h) > Math.max(1, h.stats.weapon.range)) keepHaste(w, h);
     // golpes especiais quando vale a pena
-    const adjacent = [...w.monsters.values()].filter((m) => m.alive && chebyshev(m, h) <= 1);
+    const adjacent = monstersWithin(w, h, 1);
     if (!training || assisting) {
       if (castsNow(w, h, adjacent.length)) fightSpells(w, h, target, adjacent.length);
       // Sorcerer com a Nova de Fogo pronta: chega mais perto do bolo para pegar o máximo de criaturas de uma vez
@@ -2153,7 +2150,7 @@ function hunt(w: World, h: HeroEntity, training: boolean, assisting = false): vo
     return;
   // próximo alvo: quem está batendo nele primeiro, depois a presa da área
   const quarry = training ? 'slime' : b.quarry;
-  const candidates = [...w.monsters.values()].filter(
+  const candidates = monstersWithin(w, h, 7).filter(
     (m) =>
       m.alive &&
       !isPz(w.map, m.x, m.y) &&
@@ -2315,7 +2312,7 @@ function bestClusterTarget(
   radius = 1,
 ): { m: MonsterEntity; n: number } | null {
   let best: { m: MonsterEntity; n: number } | null = null;
-  for (const m of w.monsters.values()) {
+  for (const m of monstersWithin(w, h, range)) {
     if (!m.alive || isPz(w.map, m.x, m.y) || chebyshev(m, h) > range || !hasLineOfSight(w, h, m)) continue;
     const n = engagedAround(w, h, m, radius, m) + 1;
     if (!best || n > best.n) best = { m, n };
@@ -2336,7 +2333,7 @@ function engagedAround(
 ): number {
   const members = partyMembers(w, h);
   let n = 0;
-  for (const m of w.monsters.values())
+  for (const m of monstersWithin(w, at, radius))
     if (
       m.alive &&
       m !== except &&
@@ -2352,13 +2349,13 @@ function engagedAround(
 /** Criaturas paradas (sem alvo) que uma magia de área em `at` acordaria. */
 function idleAround(w: World, at: { x: number; y: number }, radius: number): number {
   let n = 0;
-  for (const m of w.monsters.values())
+  for (const m of monstersWithin(w, at, radius))
     if (m.alive && !m.targetId && m.state !== 'returning' && chebyshev(m, at) <= radius && !isPz(w.map, m.x, m.y)) n++;
   return n;
 }
 
 function wakesIdle(w: World, at: { x: number; y: number }, radius: number): boolean {
-  for (const m of w.monsters.values())
+  for (const m of monstersWithin(w, at, radius))
     if (
       m.alive &&
       !m.targetId &&
@@ -2392,7 +2389,7 @@ function manaEffort(w: World, h: HeroEntity, target?: MonsterEntity | null): Man
   const n = Math.max(engagedAround(w, h, h, 6), target ? 1 : 0);
   const lv = h.character.level;
   const hard = (m: MonsterEntity) => !!m.def.elite || (m.def.level ?? 1) >= lv - 3;
-  const anyHard = (target && hard(target)) || [...w.monsters.values()].some((m) => m.alive && m.targetId === h.id && hard(m));
+  const anyHard = (target && hard(target)) || monstersOn(w, h.id).some((m) => hard(m));
   if (n >= 3 || hpPct(h) < 0.5 || target?.def.elite || (n >= 2 && anyHard)) return 'heavy';
   if (n >= 2 || anyHard) return 'normal';
   return 'easy';
@@ -2596,7 +2593,7 @@ function novaApproach(w: World, h: HeroEntity): boolean {
   if (pct < 0.6 || (!tank && !shield && pct < 0.85)) return false;
   const r = (nova.radius ?? 4) + 0.5;
   const members = partyMembers(w, h);
-  const fighting = [...w.monsters.values()].filter(
+  const fighting = monstersWithin(w, h, 8).filter(
     (m) => m.alive && !!m.targetId && (m.targetId === h.id || members.includes(m.targetId)) && chebyshev(m, h) <= 8,
   );
   if (fighting.length < 2) return false;
@@ -2629,7 +2626,7 @@ function novaApproach(w: World, h: HeroEntity): boolean {
 function keepDistance(w: World, h: HeroEntity): void {
   const keep = ROLES[h.character.vocation].keepDistance;
   if (!keep || isMoving(h, w.now) || h.path?.length) return;
-  const melee = [...w.monsters.values()].filter(
+  const melee = monstersWithin(w, h, keep).filter(
     (m) =>
       m.alive &&
       m.def.attack.range <= 2 &&
@@ -2670,7 +2667,7 @@ function soloKiter(w: World, h: HeroEntity): boolean {
 
 /** Criaturas que estão atrás dele (o trem). */
 function kiteTrain(w: World, h: HeroEntity): MonsterEntity[] {
-  return [...w.monsters.values()].filter((m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= 12);
+  return monstersOn(w, h.id).filter((m) => chebyshev(m, h) <= 12);
 }
 
 /** Criatura corpo a corpo que ele deixa para trás andando (mais lenta que ele, com folga). */
@@ -2729,7 +2726,7 @@ function kiteTick(w: World, h: HeroEntity): boolean {
   if (canPull) {
     const quarry = b.quarry;
     const preyXp = w.data.monsters[quarry ?? '']?.experience ?? 0;
-    const pull = [...w.monsters.values()]
+    const pull = monstersWithin(w, h, range + 2)
       .filter(
         (m) =>
           m.alive &&
@@ -2841,7 +2838,7 @@ function betterToMove(w: World, h: HeroEntity, quarry: string, here: { x: number
   const sp = w.map.spawns.find((s) => s.monsterId === quarry && s.x === here.x && s.y === here.y);
   if (!sp) return false;
   let soonest = Infinity;
-  for (const m of w.monsters.values()) if (m.spawnId === sp.id && !m.alive) soonest = Math.min(soonest, m.respawnAt - w.now);
+  for (const m of monsterList(w)) if (m.spawnId === sp.id && !m.alive) soonest = Math.min(soonest, m.respawnAt - w.now);
   if (soonest === Infinity) return false;
   const best = bestSpawn(w, h, quarry);
   if (!best || (best.x === here.x && best.y === here.y)) return false;
@@ -2853,7 +2850,7 @@ function bestSpawn(w: World, h: HeroEntity, quarry: string): { x: number; y: num
   let best: { x: number; y: number; score: number } | null = null;
   for (const sp of w.map.spawns) {
     if (sp.monsterId !== quarry) continue;
-    const alive = [...w.monsters.values()].filter(
+    const alive = monsterList(w).filter(
       (m) => m.alive && m.spawnId === sp.id && !m.targetId,
     ).length;
     if (!alive) continue;
@@ -2902,7 +2899,7 @@ function distOf(
 function helpHuman(w: World, h: HeroEntity): void {
   const human = w.human;
   if (human.dead || chebyshev(human, h) > 8 || affinityOf(h, human.id) < -0.2) return;
-  const threat = [...w.monsters.values()].find(
+  const threat = monstersWithin(w, h, 7).find(
     (m) => m.alive && m.targetId === human.id && chebyshev(m, h) <= 7,
   );
   if (!threat || h.targetId === threat.id) return;
@@ -2953,7 +2950,7 @@ function supportParty(w: World, h: HeroEntity): void {
   const ranked = members
     .map((m) => {
       const pct = m.character.health / Math.max(1, m.stats.maxHealth);
-      const hitters = [...w.monsters.values()].filter(
+      const hitters = monstersWithin(w, m, 3).filter(
         (x) => x.alive && x.targetId === m.id && chebyshev(x, m) <= 3,
       ).length;
       return { m, pct, hitters, risk: 1 - pct + hitters * 0.12 };
@@ -3011,7 +3008,7 @@ function baitMonsters(w: World, h: HeroEntity, tank = false): boolean {
   // (o tanque do seu grupo protege o time sempre; os outros só com poção de sobra)
   if (!members.length || (!tank && !wellStocked(w, h))) return false;
   // monstro que está perseguindo ou atacando um colega (e não o próprio herói), perto do grupo; atiradores primeiro
-  const threat = [...w.monsters.values()]
+  const threat = monstersWithin(w, h, BAIT_RANGE)
     .filter(
       (m) =>
         m.alive &&
@@ -3066,11 +3063,11 @@ function lureTick(w: World, h: HeroEntity, party: NonNullable<ReturnType<typeof 
   const members = party.members;
   // ainda tem criatura batendo no grupo: primeiro termina essa leva (a última, já quase morta, não segura a próxima:
   // a nova leva chega enquanto ela cai — o grupo não fica parado esperando)
-  const left = [...w.monsters.values()].filter(
+  const left = monstersWithin(w, h, 14).filter(
     (m) => m.alive && m.targetId && members.includes(m.targetId) && chebyshev(m, h) <= 14,
   );
   if (left.length > 1 || (left.length === 1 && left[0]!.hp > left[0]!.def.health * 0.4)) return false;
-  const idle = [...w.monsters.values()]
+  const idle = monstersWithin(w, h, LURE_SCREEN)
     .filter((m) => m.alive && !m.targetId && !isPz(w.map, m.x, m.y) && chebyshev(m, h) <= LURE_SCREEN)
     .sort((a, c) => chebyshev(a, h) - chebyshev(c, h));
   if (!idle.length) return false;
@@ -3100,7 +3097,7 @@ function lureMonsters(w: World, h: HeroEntity, leader: PlayerEntity): boolean {
   const stocked = leader.id === w.human.id ? potionsOf(w, h) > 0 : wellStocked(w, h);
   if (h.character.vocation !== 'knight' || hpPct(h) < 0.7 || isPz(w.map, h.x, h.y) || !stocked) return false;
   if (leader.character.health / Math.max(1, leader.stats.maxHealth) < 0.5) return false; // time ferido: nada de puxar mais
-  const target = [...w.monsters.values()]
+  const target = monstersWithin(w, h, LURE_RANGE)
     .filter(
       (m) =>
         m.alive &&
@@ -3178,7 +3175,7 @@ function nearestLoot(w: World, h: HeroEntity): { x: number; y: number } | undefi
 
 /** Algum monstro está batendo (ou prestes a bater) no herói? Aí lutar e sobreviver vêm antes do loot. */
 function engagedByMonsters(w: World, h: HeroEntity): boolean {
-  return [...w.monsters.values()].some((m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= 2);
+  return monstersOn(w, h.id).some((m) => chebyshev(m, h) <= 2);
 }
 
 /**
@@ -3727,9 +3724,7 @@ function shookThemOff(w: World, h: HeroEntity): boolean {
   const why = b.retreatWhy ?? '';
   if (b.dryRun) return false; // sem poção: vai até a vila de qualquer jeito
   if (why.startsWith('guerra') || why.startsWith('jogador') || w.now - b.stepStartedAt < 2500) return false;
-  const chased = [...w.monsters.values()].some(
-    (m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= Math.max(9, m.def.attack.range + 2),
-  );
+  const chased = monstersOn(w, h.id).some((m) => chebyshev(m, h) <= Math.max(9, m.def.attack.range + 2));
   if (chased || w.now - (b.lastHurtAt ?? -Infinity) < 3000) {
     b.clearSince = 0;
     return false;
@@ -3830,9 +3825,7 @@ function retreat(w: World, h: HeroEntity): void {
     // com PZ lock não há templo para onde recuar; na guerra ele corre para perto dos aliados (reagrupa)
     if (atWar(w) && warEnemiesNear(w, h, 10).length && regroup(w, h)) return;
     // na guerra o PZ lock é comum: perseguido por criaturas, foge mesmo assim para perto da vila (sem entrar no templo)
-    const chased = [...w.monsters.values()].some(
-      (m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= 8,
-    );
+    const chased = monstersOn(w, h.id).some((m) => chebyshev(m, h) <= 8);
     if ((!atWar(w) && potionsOf(w, h) > 0) || !chased) return setMode(w, h, 'decide');
   }
   // travado e cercado: luta (a fuga sem saída só entrega as costas)
@@ -3869,7 +3862,7 @@ function retreat(w: World, h: HeroEntity): void {
   const b = h.brain;
   // perseguido de perto: trechos curtos para longe do bolo (ver heroEscape). A rota longa até o abrigo ficava cara e,
   // nas caças distantes, nem existia dentro do limite da busca — ele "não achava rota" e morria parado lutando
-  const chasers = [...w.monsters.values()].filter((m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= 9);
+  const chasers = monstersOn(w, h.id).filter((m) => chebyshev(m, h) <= 9);
   const pressed = chasers.some((m) => chebyshev(m, h) <= Math.max(3, m.def.attack.range));
   if (pressed) {
     const stale = !h.path?.length || w.now - (b.escapeAt ?? -Infinity) > 700;
@@ -4463,12 +4456,12 @@ function follow(w: World, h: HeroEntity): void {
   // Em ambos os casos a ameaça precisa estar perto do grupo: o herói não sai correndo atrás dela
   // (o time se separa e ninguém mais ajuda ninguém).
   const nearestTo = (o: { x: number; y: number }) =>
-    [...w.monsters.values()]
+    monstersWithin(w, o, 5)
       .filter((m) => m.alive && !isPz(w.map, m.x, m.y) && chebyshev(m, o) <= 5 && hasLineOfSight(w, h, m))
       .sort((a, c) => chebyshev(a, o) - chebyshev(c, o))[0];
   // ameaça real: o monstro está atacando ou perseguindo alguém do grupo (ou é o alvo do líder). Entre várias, o foco:
   // a que os colegas já atacam e a de menos vida morrem primeiro (no "mais próximo", cada um pega a mais perto)
-  const onGroup = [...w.monsters.values()].filter(
+  const onGroup = monstersWithin(w, h, 8).filter(
     (m) => m.alive && m.targetId && members.includes(m.targetId) && chebyshev(m, h) <= 8,
   );
   const mates = members.map((id) => actorById(w, id)).filter((a): a is PlayerEntity => !!a && !a.dead);
@@ -4528,8 +4521,8 @@ function isStationary(w: World, h: HeroEntity): boolean {
 
 /** Criaturas batendo (ou correndo para bater) nele, da mais perto à mais longe. */
 function attackersOf(w: World, h: HeroEntity): MonsterEntity[] {
-  return [...w.monsters.values()]
-    .filter((m) => m.alive && m.targetId === h.id && !isPz(w.map, m.x, m.y) && chebyshev(m, h) <= 8)
+  return monstersOn(w, h.id)
+    .filter((m) => !isPz(w.map, m.x, m.y) && chebyshev(m, h) <= 8)
     .sort((a, c) => chebyshev(a, h) - chebyshev(c, h));
 }
 
@@ -4592,7 +4585,7 @@ function holdStill(
   if (cur && (!reach(cur) || !allowedTarget(w, h, party, leader, cur))) setTarget(w, null);
   if (!currentTarget(w)) {
     const leaderTarget = leader.targetId ? w.monsters.get(leader.targetId) : undefined;
-    const inReach = [...w.monsters.values()].filter(reach);
+    const inReach = monsterList(w).filter(reach);
     const pick =
       party.targeting === 'leader'
         ? inReach.find((m) => m === leaderTarget)
@@ -4607,7 +4600,7 @@ function holdStill(
   }
   const t = currentTarget(w);
   if (t) {
-    const adjacent = [...w.monsters.values()].filter((m) => m.alive && chebyshev(m, h) <= 1).length;
+    const adjacent = monstersWithin(w, h, 1).length;
     fightSpells(w, h, t, adjacent);
   }
   if (!engagedByMonsters(w, h) && chebyshev(b.holdAt, h) > 0 && !isMoving(h, w.now) && !h.path?.length)
@@ -5006,7 +4999,7 @@ function pvpSpells(w: World, h: HeroEntity, victim: PlayerEntity): void {
       hits = foes.filter((a) => chebyshev(a, at) <= r).length;
       // criaturas já brigando com o grupo também levam (bônus pequeno: o alvo é a vítima)
       hits +=
-        [...w.monsters.values()].filter((m) => m.alive && m.targetId && chebyshev(m, at) <= r).length * 0.3;
+        monstersWithin(w, at, r).filter((m) => m.alive && m.targetId && chebyshev(m, at) <= r).length * 0.3;
       if (hits < 1) continue;
     }
     const dmg = spellAverage(w, h, id) * hits;
@@ -5659,9 +5652,7 @@ function callForHelp(w: World, h: HeroEntity): void {
       }
     }
   }
-  const hitters = [...w.monsters.values()].filter(
-    (m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= 3,
-  );
+  const hitters = monstersOn(w, h.id).filter((m) => chebyshev(m, h) <= 3);
   if (!hitters.length || (hitters.length < 2 && hpPct(h) > 0.6)) return;
   const far = party.members
     .map((id) => w.heroes.get(id))
@@ -5775,7 +5766,7 @@ function orderTick(w: World, h: HeroEntity): boolean {
   const cur = currentTarget(w);
   if (cur && chebyshev(cur, h) > range + 1) setTarget(w, null);
   if (!currentTarget(w)) {
-    const near = [...w.monsters.values()]
+    const near = monstersWithin(w, h, range)
       .filter(
         (m) =>
           m.alive &&
@@ -5789,7 +5780,7 @@ function orderTick(w: World, h: HeroEntity): boolean {
   }
   const t = currentTarget(w);
   if (t) {
-    const adjacent = [...w.monsters.values()].filter((m) => m.alive && chebyshev(m, h) <= 1).length;
+    const adjacent = monstersWithin(w, h, 1).length;
     fightSpells(w, h, t, adjacent);
   }
   if (!engagedByMonsters(w, h) && chebyshev(o, h) > 1 && !isMoving(h, w.now) && !h.path?.length)
@@ -5986,7 +5977,7 @@ function idleTraining(w: World, h: HeroEntity): void {
   if (b.mode !== 'follow') return; // na caça a mana cheia é para a próxima luta (medido: gastar antes de puxar piorava)
   if (h.targetId || engagedByMonsters(w, h) || isPz(w.map, h.x, h.y)) return;
   if (h.character.mana < h.stats.maxMana * 0.95) return;
-  if ([...w.monsters.values()].some((m) => m.alive && m.targetId && chebyshev(m, h) <= 8)) return;
+  if (monstersWithin(w, h, 8).some((m) => m.alive && m.targetId && chebyshev(m, h) <= 8)) return;
   if (!tryCast(w, h, 'light_heal')) tryCast(w, h, 'haste');
 }
 

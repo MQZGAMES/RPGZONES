@@ -1,5 +1,6 @@
 // Planejamento de caminhada do ator em execução (`w.player`): usado pelo clique/toque do jogador e
 // pela IA dos heróis. Destino bloqueado (água, árvore, muro, alguém parado) vira o tile livre mais próximo.
+import { monsterList } from '../entities/monsterQuery';
 import type { TilePos } from '../../domain/value-objects/position';
 import { isSolid } from '../world/GameMap';
 import type { World } from '../simulation/World';
@@ -9,7 +10,7 @@ import { canEnter, pathTo } from './movement';
 /** Custo extra perto de monstros vivos: o caminho contorna as criaturas quando dá (viagem pelo mini mapa). */
 function monsterAvoidance(w: World): (x: number, y: number) => number {
   const danger = new Map<number, number>();
-  for (const m of w.monsters.values()) {
+  for (const m of monsterList(w)) {
     if (!m.alive) continue;
     const r = Math.min(3, Math.max(2, m.def.aggroRadius));
     for (let dy = -r; dy <= r; dy++)

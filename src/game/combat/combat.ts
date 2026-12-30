@@ -1,5 +1,6 @@
 // Sistema de combate: ataque automático do jogador, aplicação de dano, mortes, loot e penalidade.
 // O resultado (acerto, dano, bloqueio) é decidido aqui; a renderização apenas reage aos eventos.
+import { monsterList } from '../entities/monsterQuery';
 import { EQUIP_SLOTS } from '../../domain/entities/definitions';
 import type { Element } from '../../domain/value-objects/element';
 import { chebyshev } from '../../domain/value-objects/position';
@@ -113,7 +114,7 @@ export function setTarget(w: World, id: string | null): void {
 /** Seleciona o monstro vivo mais próximo ao alcance (com linha de visão); retorna se encontrou. */
 export function targetNearest(w: World, maxDistance: number): boolean {
   const p = w.player;
-  const best = [...w.monsters.values()]
+  const best = monsterList(w)
     .filter(
       (m) => m.alive && chebyshev(m, p) <= maxDistance && !isPz(w.map, m.x, m.y) && hasLineOfSight(w, p, m),
     )
@@ -158,7 +159,7 @@ export function cycleTarget(w: World, maxDistance = 9): void {
     if (p.targetId !== sel.id) setTarget(w, sel.id);
     return;
   }
-  const list = [...w.monsters.values()]
+  const list = monsterList(w)
     .filter((m) => m.alive && chebyshev(m, p) <= maxDistance && !isPz(w.map, m.x, m.y))
     .sort(
       (a, b) =>
@@ -572,7 +573,7 @@ function killPlayer(w: World, killer: DamageSource): void {
   // RPGZONES: sem skills, a morte só tira experiência (os atributos estão nos equipamentos)
   refreshStats(w);
   if (xpLoss.levelsLost > 0) message(w, `Você caiu para o nível ${c.level}.`, 'warning');
-  for (const m of w.monsters.values())
+  for (const m of monsterList(w))
     if (m.alive && m.targetId === p.id && (m.state === 'chasing' || m.state === 'attacking')) {
       m.state = 'returning';
       m.targetId = null;

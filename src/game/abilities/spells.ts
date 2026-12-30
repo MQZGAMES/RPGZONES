@@ -1,5 +1,6 @@
 // Conjuração de magias: valida requisitos, consome mana/munição, inicia cooldowns, treina Magic Level
 // e aplica o efeito pelas regras centrais. Os efeitos visuais são apenas consequência do evento spellCast.
+import { monsterList } from '../entities/monsterQuery';
 import type { SpellDef } from '../../domain/entities/definitions';
 import { chebyshev, type TilePos } from '../../domain/value-objects/position';
 import { remaining, SPELL_GROUP_KEY, spellGroup, startCooldown } from '../../domain/rules/cooldowns';
@@ -325,7 +326,7 @@ export function castSpell(w: World, spellId: string): boolean {
 
 function monstersOn(w: World, tiles: TilePos[]): MonsterEntity[] {
   const set = new Set(tiles.map((t) => t.y * w.map.width + t.x));
-  return [...w.monsters.values()].filter((m) => m.alive && set.has(m.y * w.map.width + m.x));
+  return monsterList(w).filter((m) => m.alive && set.has(m.y * w.map.width + m.x));
 }
 
 /** Magia na fila (alvo fora do alcance): lança quando der, ou desiste depois de alguns segundos. */

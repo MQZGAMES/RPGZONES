@@ -12,7 +12,7 @@ import { usablePotionCount } from '../../src/domain/rules/potions';
 import { refreshStats } from '../../src/game/progression/progression';
 import { asActor } from '../../src/game/simulation/World';
 import type { HeroEntity } from '../../src/game/entities/types';
-import type { EquipSlot } from '../../src/domain/value-objects/ids';
+import type { EquipSlot } from '../../src/domain/entities/definitions';
 import type { VocationId } from '../../src/domain/value-objects/ids';
 import { advance, makeSim } from '../helpers';
 

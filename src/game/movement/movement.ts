@@ -247,21 +247,40 @@ export function pathTo(
   opts: { stopWithin?: number; maxNodes?: number; extraCost?: (x: number, y: number) => number } = {},
 ): TilePos[] | null {
   const extra = opts.extraCost;
+  const { map, occupancy } = w;
+  const { width, height, solid, pz } = map;
+  const doors = doorCells(w);
+  const locked = !forMonster && isPzLocked(w, m.id);
   return findPath({ x: m.x, y: m.y }, goal, {
-    width: w.map.width,
-    height: w.map.height,
-    // personagens contam como passagem (com custo): o passo contra eles gera a insistência que vira troca de lugar
-    passable: (x, y) =>
-      canEnter(w, x, y, forMonster, m.id) || (!forMonster && blockedOnlyByActor(w, x, y, m.id)),
-    staticFree: (x, y) => staticFree(w, x, y) && !(forMonster && isPz(w.map, x, y)),
+    width,
+    height,
+    // Same rules as `canEnter`, resolved once per cell (this runs for every cell the search looks at). Characters can
+    // be planned through at a price: stepping against them builds up the insistence that becomes a swap of places.
+    enterCost: (x, y) => {
+      const i = y * width + x;
+      const base = (doors.has(i) ? DOOR_COST : 0) + (extra ? extra(x, y) : 0);
+      if (solid[i] === 1) return -1 - base;
+      const occ = occupancy.get(i);
+      const other = occ !== undefined && occ !== m.id;
+      const inPz = pz[i] === 1;
+      if (forMonster) return other || inPz ? -1 - base : base;
+      const actor = other && isActor(w, occ);
+      const cost = base + (actor ? ACTOR_PATH_COST : 0);
+      if (actor) return cost;
+      if (other || (inPz && locked)) return -1 - cost;
+      return cost;
+    },
+    staticFree: (x, y) => {
+      if (x < 0 || y < 0 || x >= width || y >= height) return false;
+      const i = y * width + x;
+      return solid[i] !== 1 && !(forMonster && pz[i] === 1);
+    },
     stopWithin: opts.stopWithin,
     maxNodes: opts.maxNodes,
-    costAt: (x, y) =>
-      (doorCells(w).has(cellIndex(w.map, x, y)) ? 3 : 0) +
-      (extra ? extra(x, y) : 0) +
-      (!forMonster && blockedOnlyByActor(w, x, y, m.id) ? ACTOR_PATH_COST : 0),
   });
 }
+/** Extra cost of planning through a doorway (avoided when it is not needed). */
+const DOOR_COST = 3;
 
 const doorCache = new WeakMap<object, Set<number>>();
 /** Células de porta (soleira e batente) — evitadas pelo pathfinding quando não são necessárias. */

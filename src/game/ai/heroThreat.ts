@@ -5,6 +5,7 @@
 // Modelo: o herói mata as criaturas uma a uma (a mais fraca primeiro) e, enquanto cada uma vive, todas as vivas
 // continuam batendo. Dano esperado = Σ tempo_para_matar(i) × dps_das_que_ainda_vivem.
 // Margem = vida efetiva ÷ dano esperado. ≥ 1,6 segura · 1,0–1,6 arriscada · < 1,0 perde.
+import { monsterList, monstersWithin } from '../entities/monsterQuery';
 import { blockChance, maxWeaponDamage } from '../../domain/rules/damage';
 import { weaponSkillLevel } from '../../domain/rules/stats';
 import { manaRegenPerSecond } from '../../domain/rules/regen';
@@ -259,12 +260,13 @@ export function monstersNear(
   radius: number,
   except?: MonsterEntity,
 ): MonsterEntity[] {
-  return [...w.monsters.values()].filter((m) => m.alive && m !== except && chebyshev(m, at) <= radius);
+  const near = monstersWithin(w, at, radius);
+  return except ? near.filter((m) => m !== except) : near;
 }
 
 /** Quem já está brigando com o herói ou entraria na briga (perseguindo-o, ou perto o bastante para notá-lo). */
 export function engagedOrJoining(w: World, h: HeroEntity): MonsterEntity[] {
-  return [...w.monsters.values()].filter((m) => {
+  return monsterList(w).filter((m) => {
     if (!m.alive) return false;
     const d = chebyshev(m, h);
     if (m.targetId === h.id && (m.state === 'chasing' || m.state === 'attacking') && d <= 12) return true;

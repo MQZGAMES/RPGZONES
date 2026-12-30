@@ -38,7 +38,7 @@ import {
 } from '../combat/combat';
 import { castSpell, updateQueuedSpell } from '../abilities/spells';
 import { bankGold, depotDeposit, depotDepositAll, depotWithdraw } from '../economy/depotService';
-import { createMonster, findSpawnCell, updateMonster } from '../ai/monsterAi';
+import { createMonster, findSpawnCell, updateMonsters } from '../ai/monsterAi';
 import {
   chooseDialogOption,
   interactNearest,
@@ -402,8 +402,7 @@ export class GameSimulation {
         heroFollowTick(w, h);
         this.tickActor(step);
       });
-    const actors = allActors(w);
-    for (const m of w.monsters.values()) updateMonster(w, m, actors);
+    updateMonsters(w);
     updateCityGuards(w);
     updateNpcs(w);
     this.updateRest();

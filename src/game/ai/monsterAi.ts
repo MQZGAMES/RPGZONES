@@ -2,6 +2,7 @@
 // Respeita obstáculos, zonas protegidas, limite de perseguição (leash) e intervalo de ataque.
 // Escolhem o alvo entre todos os personagens-jogadores (humano e heróis) e o perseguem até perdê-lo.
 // Monstros distantes de qualquer personagem "dormem" para economizar processamento.
+import { monsterList, monstersOn } from '../entities/monsterQuery';
 import { chebyshev } from '../../domain/value-objects/position';
 import { isPz } from '../world/GameMap';
 import type { MonsterEntity, PlayerEntity } from '../entities/types';
@@ -84,6 +85,38 @@ function actorById(w: World, id: string | null): PlayerEntity | null {
   if (!id) return null;
   if (w.human.id === id) return w.human;
   return w.heroes.get(id) ?? null;
+}
+
+const ZONE = 16;
+let zones = new Uint8Array(0);
+
+/**
+ * One step of every creature. Most of them are far from everybody: a coarse grid of the areas around the characters
+ * discards those with a single lookup (same result as measuring the distance to each character).
+ */
+export function updateMonsters(w: World, actors: readonly PlayerEntity[] = allActors(w)): void {
+  const range = w.data.balance.world.aiSleepDistance;
+  const cols = Math.ceil(w.map.width / ZONE);
+  const rows = Math.ceil(w.map.height / ZONE);
+  if (zones.length !== cols * rows) zones = new Uint8Array(cols * rows);
+  else zones.fill(0);
+  for (const a of actors) {
+    const x1 = Math.min(cols - 1, Math.floor((a.x + range) / ZONE));
+    const y1 = Math.min(rows - 1, Math.floor((a.y + range) / ZONE));
+    for (let zy = Math.max(0, Math.floor((a.y - range) / ZONE)); zy <= y1; zy++)
+      for (let zx = Math.max(0, Math.floor((a.x - range) / ZONE)); zx <= x1; zx++) zones[zy * cols + zx] = 1;
+  }
+  const list = monsterList(w);
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i]!;
+    if (
+      m.alive &&
+      (m.state === 'idle' || m.state === 'wandering') &&
+      !zones[((m.y / ZONE) | 0) * cols + ((m.x / ZONE) | 0)]
+    )
+      settle(m, w.now);
+    else updateMonster(w, m, actors);
+  }
 }
 
 /**
@@ -229,9 +262,8 @@ export function updateMonster(w: World, m: MonsterEntity, actors: readonly Playe
  * indo para lá; entre as livres, a mais perto. Sem nenhuma livre, null (fica por perto esperando vaga).
  */
 function surroundSlot(w: World, m: MonsterEntity, p: { x: number; y: number; id: string }): { x: number; y: number } | null {
-  const claimed = new Set<string>();
-  for (const o of w.monsters.values())
-    if (o !== m && o.alive && o.targetId === p.id && o.pathGoal) claimed.add(`${o.pathGoal.x},${o.pathGoal.y}`);
+  const claimed = new Set<number>();
+  for (const o of monstersOn(w, p.id)) if (o !== m && o.pathGoal) claimed.add(o.pathGoal.y * 100000 + o.pathGoal.x);
   let best: { x: number; y: number; score: number } | null = null;
   for (let dy = -1; dy <= 1; dy++)
     for (let dx = -1; dx <= 1; dx++) {
@@ -240,7 +272,7 @@ function surroundSlot(w: World, m: MonsterEntity, p: { x: number; y: number; id:
       const y = p.y + dy;
       const mine = x === m.x && y === m.y;
       if (!mine && !canEnter(w, x, y, true, m.id)) continue;
-      const score = chebyshev({ x, y }, m) + (claimed.has(`${x},${y}`) ? 8 : 0) + (dx && dy ? 0.3 : 0);
+      const score = chebyshev({ x, y }, m) + (claimed.has(y * 100000 + x) ? 8 : 0) + (dx && dy ? 0.3 : 0);
       if (!best || score < best.score) best = { x, y, score };
     }
   return best;

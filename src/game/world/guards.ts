@@ -1,6 +1,7 @@
 // Guardas da cidade: criatura que entra nas ruas da vila (lurada para dentro ou perseguindo alguém) é abatida pelos
 // guardas — lanças a cada 0,7 s, três acertos derrubam qualquer uma. Morte pela guarda não dá XP nem loot (não vale
 // trazer monstros para a guarda matar). Os guardas são os NPCs marcados com `guard` nos dados.
+import { monsterList } from '../entities/monsterQuery';
 import { chebyshev } from '../../domain/value-objects/position';
 import type { MonsterEntity, NpcEntity } from '../entities/types';
 import { damageMonster } from '../combat/combat';
@@ -23,7 +24,7 @@ export function updateCityGuards(w: World): void {
   nextShotAt.set(w, w.now + GUARD_INTERVAL_MS);
   const guards = [...w.npcs.values()].filter((n) => n.def.guard);
   if (!guards.length) return;
-  for (const m of w.monsters.values()) {
+  for (const m of monsterList(w)) {
     if (!m.alive || !inCity(w, m)) continue;
     const g = guards.reduce((a, b) => (chebyshev(b, m) < chebyshev(a, m) ? b : a));
     if (chebyshev(g, m) <= GUARD_SIGHT)
