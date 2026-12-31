@@ -363,6 +363,10 @@ export interface BalanceConfig {
     xpRate?: number;
     /** Escala da vida de todas as criaturas (2 = dobro). */
     hpRate?: number;
+    /** Escala do ouro que todas as criaturas deixam (não muda o preço dos troféus). */
+    goldRate?: number;
+    /** Escala da chance de poção no loot das criaturas (teto de 50%); equipamento e troféus não mudam. */
+    potionRate?: number;
   };
 }
 
@@ -450,6 +454,14 @@ export type HeroLineKey =
   | 'deathRestock'
   | 'trappedRun'
   | 'revengeDone'
+  | 'partyTown'
+  | 'partyTownLead'
+  | 'partyBack'
+  | 'partyGoodbye'
+  | 'fleeBroke'
+  | 'brokePotions'
+  | 'revengeReady'
+  | 'pkTruce'
 
 export interface HeroDef {
   id: string;

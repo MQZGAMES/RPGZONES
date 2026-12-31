@@ -149,6 +149,21 @@ const boladex: HeroDef = {
     deathRestock: ['Morri... antes de voltar, vou comprar poção de vida e de mana.', 'Sem poção não volto. Loja primeiro!'],
     trappedRun: ['Cercado e sem poção! Correndo pra vila!', 'Tô sem poção, não dá pra lutar. Fui!'],
     revengeDone: ['Conta acertada, {player}. Página virada.', 'Estamos quites, {player}.'],
+    partyTown: [
+      'Pessoal, vou à cidade: {reason}. Já volto!',
+      'Segura aí, grupo: passo na cidade ({reason}) e volto.',
+      'Vou rapidinho na cidade, {reason}. Não saiam sem mim!',
+    ],
+    partyTownLead: ['Grupo, todo mundo pra cidade: {reason}. Depois a gente volta junto!', 'Pausa na caça: {reason}. Vamos todos à cidade.'],
+    partyBack: ['Voltei! Tô com {potions} poções, bora.', 'De volta ao grupo, {potions} poções na mochila.'],
+    partyGoodbye: ['Vou sair do grupo, pessoal: {reason}. Valeu pela caça!', 'Fico por aqui no grupo: {reason}. Até a próxima!'],
+    fleeBroke: ['Sem poção não luto, {player}. A gente se acerta depois!', 'Hoje não, {player}! Vou me recuperar e volto pra cobrar.'],
+    brokePotions: [
+      'Tô sem poção e sem ouro. Fico atrás de vocês e junto um dinheiro.',
+      'Zerado de poção e de ouro... vou com calma até dar pra comprar.',
+    ],
+    revengeReady: ['Tô recuperado, {player}. Agora é a minha vez!', 'Lembra de mim, {player}? Voltei com a mochila cheia de poção.'],
+    pkTruce: ['Chega, {player}. Só estamos gastando poção à toa.', 'Empate, {player}. Cada um pro seu lado!'],
   },
 };
 

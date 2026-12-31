@@ -259,6 +259,18 @@ export interface HeroBrainState {
   /** Poções de vida ao começar a briga atual (mede o gasto) e tréguas: até quando não volta a atacar cada um. */
   pkPotions?: number;
   warTruce?: Record<string, number>;
+  /** Briga com gente fora da guerra: desde quando ele está nela (sobrevive às entradas e saídas do modo pk). */
+  feud?: { since: number; last: number } | null;
+  /** Longe do grupo por um motivo já avisado (cidade, cura): ao voltar, ele avisa também. */
+  partyTrip?: { at: number; why: string } | null;
+  /** Líder herói: quando confere de novo se o grupo precisa repor junto. */
+  nextPartyTripAt?: number;
+  /** Fugindo de um personagem por estar sem poção (fora da guerra): de quem, desde quando e até quando. */
+  fleeFrom?: { id: string; since: number; until: number } | null;
+  /** Encurralado na fuga: luta até este instante mesmo sem poção. */
+  corneredUntil?: number;
+  /** A rixa espera ele se recuperar (poções e dinheiro): estocado, a vingança vira prioridade. */
+  revengePending?: boolean;
   /** Jeito de gente: reação, pausas, sessão de jogo, AFK, conversa (ver heroHuman). */
   human: HumanState;
   /** Estilo de jogo desta sessão (sorteado a cada vez que ele entra no jogo; ver heroSession). */
@@ -516,14 +528,131 @@ export const heroHelpers = {
   tryCast: (w: World, h: HeroEntity, id: string): boolean => tryCast(w, h, id),
   pickPotion: (w: World, h: HeroEntity): number => pickPotion(w, h),
   conjurePotions: (w: World, h: HeroEntity): void => conjurePotions(w, h),
+  /** Preparado para uma briga com gente fora da guerra (poções). */
+  pvpStocked: (w: World, h: HeroEntity): boolean => pvpStocked(w, h),
+  /** Fuga de um personagem por falta de poção. */
+  fleeFromPlayer: (w: World, h: HeroEntity, foe: PlayerEntity): boolean => fleeFromPlayer(w, h, foe),
+  planTown: (w: World, h: HeroEntity): void => planTown(w, h),
 };
 
 /** Poções de vida que restam quando ele decide ir repor o estoque (antes de ficar seco no meio das criaturas). */
 const LOW_POTIONS = 2;
 
-/** Dinheiro (bolsa + loot + banco) para repor poções? Sem ele não adianta ir à vila. */
+/**
+ * Dinheiro (bolsa + loot + banco) para repor poções? Sem ele não adianta ir à vila. O corte é o mesmo de townReason: com
+ * menos que isso ele corria até a porta, não comprava nada e voltava, sem parar.
+ */
 function canResupply(w: World, h: HeroEntity): boolean {
-  return h.character.gold + lootValue(w, h) + h.character.bankGold >= potionPrice(w) * 3;
+  return h.character.gold + lootValue(w, h) + h.character.bankGold >= potionPrice(w) * 5;
+}
+
+/** Sem poção e sem dinheiro para repor: a cidade não resolve — ele precisa caçar para se recuperar. */
+function isBroke(w: World, h: HeroEntity): boolean {
+  return potionsOf(w, h) <= LOW_POTIONS && !canResupply(w, h);
+}
+
+/** Poções para uma briga com gente fora da guerra (ao menos 3, curando mais que uma vida cheia). */
+function pvpStocked(w: World, h: HeroEntity): boolean {
+  return potionsOf(w, h) > LOW_POTIONS && potionHeal(w, h) >= h.stats.maxHealth * 1.2;
+}
+
+// ------------------------------------------------------------------ avisos ao grupo (ninguém some calado)
+/** Depois deste tempo longe, a viagem avisada caduca (a próxima avisa de novo). */
+const PARTY_TRIP_MS = 10 * 60000;
+
+/**
+ * Recado para o grupo: sai na hora, mesmo que ele tenha acabado de falar outra coisa. Com você no grupo, a `note` vai
+ * também para o chat (longe dele o balão de fala não aparece na tela).
+ */
+function tellParty(w: World, h: HeroEntity, key: HeroLineKey, vars: Record<string, string | number> = {}, note?: string): void {
+  if (!partyOf(w, h.id)) return;
+  h.brain.lastSpokeAt = -Infinity;
+  heroSay(w, h, key, vars, 0);
+  if (note && humanInParty(w, h))
+    w.human.scope.events.emit('message', { text: `${h.character.name} ${note}`, kind: 'system' });
+}
+
+/** Motivo da ida à cidade, do jeito que ele conta para o grupo. */
+const TRIP_WHY: Record<string, string> = {
+  loot: 'vender o loot',
+  'poucas poções': 'minhas poções estão acabando',
+  mana: 'repor poções de mana',
+  cura: 'repor poções de vida',
+  'sem arma': 'estou sem arma',
+  upgrade: 'comprar equipamento',
+  'meta de equipamento': 'comprar equipamento',
+};
+function tripReason(w: World, h: HeroEntity): string {
+  const why = townReason(w, h);
+  if (healLow(w, h)) return TRIP_WHY['poucas poções']!;
+  if (needsRestock(w, h)) return TRIP_WHY.mana!;
+  if (why) return TRIP_WHY[why] ?? why;
+  if (potionsOf(w, h) <= LOW_POTIONS + 1) return 'minhas poções estão acabando';
+  return hpPct(h) < 0.65 ? 'preciso me curar' : 'vender o loot e repor poções';
+}
+
+/** Avisa o grupo que vai à cidade (uma vez por viagem). O líder herói chama todo mundo para ir junto. */
+function announceTrip(w: World, h: HeroEntity, reason: string, key?: HeroLineKey): void {
+  const b = h.brain;
+  const party = partyOf(w, h.id);
+  if (!party || (b.partyTrip && w.now - b.partyTrip.at < PARTY_TRIP_MS)) return;
+  const leader = groupLeader(w, h);
+  b.partyTrip = { at: w.now, why: reason };
+  // o grupo já está na cidade com o líder: ele só passa nas lojas, não está largando ninguém
+  if (leader && inTown(w, leader)) return void heroSay(w, h, 'partyTown', { reason }, 60000);
+  if (!leader && party.formation !== 'free')
+    return tellParty(w, h, 'partyTownLead', { reason }, `está levando o grupo à cidade: ${reason}.`);
+  tellParty(w, h, key ?? 'partyTown', { reason, potions: potionsOf(w, h) }, `foi à cidade: ${reason}. Volta em seguida.`);
+}
+
+/**
+ * Longe do grupo: se nenhuma rotina avisou (recuou ferido, por exemplo), avisa assim que se afasta; de volta para perto
+ * do líder, conta que voltou.
+ */
+function partyTripTick(w: World, h: HeroEntity): void {
+  const b = h.brain;
+  const party = partyOf(w, h.id);
+  if (!party) {
+    b.partyTrip = null;
+    return;
+  }
+  const leader = groupLeader(w, h);
+  const away = b.mode === 'town' || b.mode === 'retreat';
+  if (!b.partyTrip) {
+    if (away && leader && !leader.dead && !inTown(w, leader) && chebyshev(leader, h) > 8)
+      announceTrip(w, h, b.fleeFrom ? 'estou sem poção e tem gente atrás de mim' : tripReason(w, h));
+    return;
+  }
+  if (w.now - b.partyTrip.at > PARTY_TRIP_MS) b.partyTrip = null;
+  else if (!away && !leader) b.partyTrip = null; // o líder leva o grupo com ele: não precisa dizer que voltou
+  else if (!away && leader && chebyshev(leader, h) <= 8) {
+    b.partyTrip = null;
+    if (inTown(w, leader)) return; // (o grupo ainda está na cidade)
+    const potions = potionsOf(w, h);
+    tellParty(w, h, 'partyBack', { potions }, `voltou ao grupo com ${potions} poções.`);
+  }
+}
+
+/**
+ * Líder herói: metade ou mais dos heróis do grupo com a poção no fim (e dinheiro para repor)? Vão todos juntos à cidade,
+ * em vez de cada um sair por sua conta e o grupo se desfazer. Retorna true se convocou.
+ */
+function leadPartyTown(w: World, h: HeroEntity): boolean {
+  const b = h.brain;
+  const party = partyOf(w, h.id);
+  if (!party || party.leaderId !== h.id || party.formation === 'free' || w.now < (b.nextPartyTripAt ?? 0)) return false;
+  b.nextPartyTripAt = w.now + 5000;
+  if (atWar(w) || engagedByMonsters(w, h) || isPzLocked(w, h.id) || inTown(w, h)) return false;
+  const team = party.members.map((id) => w.heroes.get(id)).filter((a): a is HeroEntity => !!a && !a.dead);
+  const short = team.filter((a) => a.brain.mode !== 'town' && potionsOf(w, a) <= LOW_POTIONS + 1 && canResupply(w, a));
+  if (team.length < 2 || !short.length || short.length * 2 < team.length) return false;
+  b.nextPartyTripAt = w.now + 3 * 60000;
+  b.townWhy = 'o grupo precisa repor';
+  announceTrip(w, h, 'o grupo está ficando sem poção');
+  planTown(w, h);
+  // o líder não tem nada a resolver: leva o grupo mesmo assim (acerta a bolsa no banco e espera por eles)
+  if (b.mode !== 'town') planTown(w, h, [{ kind: 'bank', op: 'settle' }]);
+  return true;
 }
 
 /** Poções quase no fim e dinheiro para repor: hora de vender o loot, comprar e voltar. */
@@ -835,7 +964,9 @@ function setMode(w: World, h: HeroEntity, mode: HeroMode, durationMs = 0): void 
   // saindo de uma briga de vingança que não terminou com a morte dele: a tentativa conta — a vingança é uma só
   if (mode !== 'pk' && b.mode === 'pk' && b.pkWhy === 'revenge' && b.grudge && b.grudge.id === b.pkTargetId) {
     const foe = actorById(w, b.pkTargetId);
-    if (foe && !foe.dead) endRevenge(w, h, foe, false);
+    // (largou porque acabou a poção: a conta não fechou, fica para depois de se recuperar)
+    if (foe && !foe.dead && !atWar(w) && potionsOf(w, h) === 0) b.revengePending = true;
+    else if (foe && !foe.dead) endRevenge(w, h, foe, false);
   }
   if (mode !== 'pk') b.pkTargetId = null;
   if (mode !== 'follow') h.following = false;
@@ -882,7 +1013,8 @@ export function updateHeroBrain(w: World, h: HeroEntity): void {
         planTown(w, h, undefined, 'decide', true);
         if ((b.mode as HeroMode) === 'town') {
           b.townOrdered = true;
-          heroSay(w, h, 'deathRestock', {}, 0);
+          b.partyTrip = { at: w.now, why: 'morreu' };
+          tellParty(w, h, 'deathRestock', {}, 'morreu e foi comprar poções. Volta em seguida.');
         }
       }
     }
@@ -928,6 +1060,7 @@ export function updateHeroBrain(w: World, h: HeroEntity): void {
   if (breakOut(w, h)) return;
   unstick(w, h);
   heroGroupLife(w, h);
+  partyTripTick(w, h);
   handleInvites(w, h);
   // em grupo o herói segue a dinâmica do líder: não escolhe vítimas de PK sozinho (só ataca as do líder, ver follow)
   // (no treino entre membros, friendlyFire, ele continua revidando)
@@ -1046,7 +1179,11 @@ function unstick(w: World, h: HeroEntity): void {
   const foe = allActors(w).find(
     (a) => a !== h && !a.dead && attackedRecently(w, a.id, h.id, 4000) && !canAttackActor(w, h, a),
   );
-  if (foe && hpPct(h) > 0.4) {
+  if (foe && !atWar(w) && potionsOf(w, h) === 0 && !loyalToHuman(w, h)) {
+    fleeFromPlayer(w, h, foe);
+    return;
+  }
+  if (foe && hpPct(h) > 0.4 && (atWar(w) || !onTruce(w, h, foe.id))) {
     startPk(w, h, foe.id, 'revenge');
     return;
   }
@@ -1423,16 +1560,29 @@ function survive(w: World, h: HeroEntity): void {
       (pct < 0.32 - t.bravery * 0.12 && noPotions);
   // sem nenhuma poção de vida e com criatura em cima (ou a vida já caindo): corre para a vila ignorando todos — só
   // fica quem está num grupo seu com a ordem "suicida" (ou se cura sozinho com magia)
-  const suicide = loyalToHuman(w, h) && partyOf(w, h.id)?.supply === 'suicide';
+  const loyal = loyalToHuman(w, h);
+  const suicide = loyal && partyOf(w, h.id)?.supply === 'suicide';
+  // sem dinheiro para repor, a vila não resolve (antes ele voltava correndo a cada criatura que encostava e nunca
+  // juntava ouro): segue lutando com calma o que é folgado e só corre quando a vida cai ou a luta está perdida
+  const broke = noPotions && !canResupply(w, h);
+  // (acabou de passar na vila e continua sem poção, ou está com PZ lock e a loja não abre: ir agora também não resolve)
+  const townWontHelp = broke || (noPotions && (w.now < h.brain.nextTownAt || (!atWar(w) && isPzLocked(w, h.id))));
+  if (broke && partyOf(w, h.id) && !isPz(w.map, h.x, h.y)) heroSay(w, h, 'brokePotions', {}, 4 * 60000);
+  const holdsOn = townWontHelp && pct >= (loyal ? 0.35 : 0.45) && !outmatched && !lethal;
+  // fugindo de gente com PZ lock: a porta da vila não abre — quem decide o caminho é a fuga (ver retreat)
+  const runningAway = !!h.brain.fleeFrom && !atWar(w) && h.brain.mode === 'retreat';
   if (
     noPotions &&
     !selfHeal &&
     !suicide &&
+    !holdsOn &&
+    !runningAway &&
     !isPz(w.map, h.x, h.y) &&
     (attackers.length > 0 || pct < 0.6) &&
     (h.brain.mode !== 'retreat' || !h.brain.dryRun)
   ) {
-    heroSay(w, h, 'trappedRun', {}, 30000);
+    if (partyOf(w, h.id)) announceTrip(w, h, 'estou sem poção e apanhando', 'trappedRun');
+    else heroSay(w, h, 'trappedRun', {}, 30000);
     h.brain.retreatWhy = `recuperar: sem poção, correndo para a vila (vida=${Math.round(pct * 100)}%)`;
     if (h.brain.mode !== 'retreat') setMode(w, h, 'retreat');
     h.brain.dryRun = true;
@@ -1621,7 +1771,8 @@ function revengeFoe(w: World, h: HeroEntity): PlayerEntity | null {
   if (!g || w.now > g.until || !w.social.pvp || atWar(w)) return null;
   const foe = actorById(w, g.id);
   if (!foe || foe.dead || sameParty(w, h.id, foe.id) || inTown(w, foe) || chebyshev(foe, h) > 120) return null;
-  if (canAttackActor(w, h, foe)) return null;
+  // sem poção não se vinga: primeiro caça e se recupera (a rixa espera)
+  if (canAttackActor(w, h, foe) || !pvpStocked(w, h) || onTruce(w, h, foe.id)) return null;
   return strengthWithAllies(w, h) / Math.max(1, power(foe)) > 1.25 && hpPct(h) > 0.8 && levelGapOk(w, h, foe)
     ? foe
     : null;
@@ -1638,9 +1789,15 @@ function decide(w: World, h: HeroEntity): void {
   const grave = [...w.lootBags.values()].find((l) => l.ownerId === h.id);
   // o saco de morte tem as poções, o ouro e (caveira vermelha) a arma: se dá para pegar, vai buscar ANTES de comprar tudo de novo
   if (maybeRecoverGrave(w, h, true)) return;
+  // com você de líder, a ida à vila só vale quando é "ordenada" (senão stayWithHuman a desfaz e ele volta sem poção)
+  const loyal = loyalToHuman(w, h);
+  const restock = (): void => {
+    planTown(w, h, undefined, 'decide', true);
+    if (loyal && b.mode === 'town') b.townOrdered = true;
+  };
   if (b.prepare && !isPzLocked(w, h.id) && isPz(w.map, h.x, h.y)) {
     // voltou da morte/fuga: cura, saca, repõe as poções e só então decide o resto
-    return planTown(w, h, undefined, 'decide', true);
+    return restock();
   }
   if (!grave) b.recoverTries = 0;
   if (waitOutLock(w, h)) return;
@@ -1648,9 +1805,10 @@ function decide(w: World, h: HeroEntity): void {
     // sem poções: descansa na área protegida até recuperar (regeneração dobrada) ou pede a bênção
     if (!isPz(w.map, h.x, h.y)) return setMode(w, h, 'retreat');
     // no templo: bênção do sacerdote (grátis) e, se der, repõe poções — nada de ficar parado esperando a vida voltar
-    return planTown(w, h, undefined, 'decide', true);
+    return restock();
   }
-  if (needsTown(w, h)) return planTown(w, h);
+  if (loyal && !inTown(w, h)) return setMode(w, h, 'follow'); // (longe da vila quem decide a ida é follow, com aviso)
+  if (needsTown(w, h)) return loyal ? restock() : planTown(w, h);
   if (followingHuman(w, h)) return setMode(w, h, 'follow');
   const human = w.human;
   const humanNear = !human.dead && chebyshev(human, h) <= 10;
@@ -1668,7 +1826,7 @@ function decide(w: World, h: HeroEntity): void {
   // cada opção recebe uma nota; a escolha é sorteada com peso (quase sempre a melhor, às vezes improvisa)
   const options: [string, number][] = [
     // vingança: vai atrás de quem o matou (mais vontade no corajoso e em quem está numa sessão de PK)
-    ['avenge', avenge ? 0.3 + t.bravery * 0.3 + tune.pkBias * 0.5 - t.caution * 0.2 : 0],
+    ['avenge', avenge ? 0.3 + t.bravery * 0.3 + tune.pkBias * 0.5 - t.caution * 0.2 + (b.revengePending ? 0.6 : 0) : 0],
     ['hunt', 0.75 + h.brain.mood * 0.1],
     ['explore', untried ? 0.12 + t.bravery * 0.15 : 0],
     // RPGZONES: sem skills, não existe treino (os atributos vêm dos equipamentos)
@@ -1704,7 +1862,9 @@ function decide(w: World, h: HeroEntity): void {
     case 'raid':
       return startRaid(w, h, raidFoe!);
     case 'avenge':
-      heroSay(w, h, 'revenge', { player: avenge!.character.name }, 120000);
+      // (fugiu sem poção e se recuperou: agora cobra a conta)
+      heroSay(w, h, b.revengePending ? 'revengeReady' : 'revenge', { player: avenge!.character.name }, 120000);
+      b.revengePending = false;
       return startRaid(w, h, avenge!);
     case 'explore': {
       const q = chooseQuarry(w, h, true);
@@ -1764,6 +1924,13 @@ function scoreQuarries(w: World, h: HeroEntity, explore = false): QuarryScore[] 
   // quantas da presa ele puxa de uma vez: sozinho 2-3 (o corajoso puxa mais); em grupo, mais uma por colega
   const cautious = redCautious(w, h);
   const pull = Math.max(1, Math.min(6, Math.round(2 + t.bravery + alliesNear(w, h))) - (cautious ? 1 : 0));
+  // sem poção para brigar com gente: longe de onde está quem o atacou ou matou há pouco
+  const hunters =
+    w.social.pvp && !atWar(w) && !pvpStocked(w, h)
+      ? allActors(w).filter(
+          (a) => a !== h && !a.dead && (h.brain.dangerous[a.id] ?? 0) > w.now && !sameParty(w, h.id, a.id) && !inTown(w, a),
+        )
+      : [];
   const out: QuarryScore[] = [];
   for (const [id, min] of Object.entries(huntLevels(w))) {
     if (min > lvl + 4 || (h.brain.avoid[id] ?? 0) > w.now) continue;
@@ -1815,10 +1982,13 @@ function scoreQuarries(w: World, h: HeroEntity, explore = false): QuarryScore[] 
       if (spawns.some((s) => strongerPlayerNear(w, h, s, 15))) score *= 0.1;
       else if (spawns.some((s) => crowdNear(w, h, s, 15) >= 2)) score *= 0.3;
     }
+    if (hunters.length)
+      score *= 1 - 0.75 * (spawns.filter((s) => hunters.some((a) => chebyshev(a, s) <= 15)).length / spawns.length);
     out.push({ id, level: min, margin, rate, safety, score });
   }
   // caçador de loot (e, menos, o comerciante): pesa o ouro e os itens que caem por minuto junto com a XP
-  const lw = tuning(h).lootWeight;
+  // (falido: o ouro pesa tanto quanto a XP até conseguir comprar poção de novo)
+  const lw = Math.max(tuning(h).lootWeight, isBroke(w, h) ? 0.5 : 0);
   if (lw > 0 && out.length > 1) {
     const loot = new Map(out.map((q) => [q.id, lootPerMinute(w, q.id, q.rate)]));
     const maxRate = Math.max(...out.map((q) => q.rate), 1e-6);
@@ -1904,8 +2074,9 @@ function startHunt(w: World, h: HeroEntity, quarry = chooseQuarry(w, h)): void {
 
 function hunt(w: World, h: HeroEntity, training: boolean, assisting = false): void {
   const b = h.brain;
+  if (!training && b.mode === 'hunt' && leadPartyTown(w, h)) return;
   if (!training && b.mode === 'hunt' && (needsTown(w, h) || (b.modeUntil && w.now > b.modeUntil))) {
-    heroSay(w, h, 'town', {}, 4 * 60000);
+    if (!partyOf(w, h.id)) heroSay(w, h, 'town', {}, 4 * 60000); // (em grupo o aviso leva o motivo, ver announceTrip)
     return planTown(w, h);
   }
   if (!training && b.mode === 'hunt') {
@@ -1913,7 +2084,7 @@ function hunt(w: World, h: HeroEntity, training: boolean, assisting = false): vo
     // poções no fim e dinheiro para repor: avisa, corre à vila vender o loot, compra e volta (não fica lá até morrer)
     if (lowOnPotions(w, h)) {
       b.nextSupplyAt = w.now + 90000;
-      heroSay(w, h, 'lowPotions', { potions: potionsOf(w, h) }, 0);
+      if (!partyOf(w, h.id)) heroSay(w, h, 'lowPotions', { potions: potionsOf(w, h) }, 0);
       keepHaste(w, h);
       if (engagedByMonsters(w, h) && !isPz(w.map, h.x, h.y)) return setMode(w, h, 'retreat');
       return planTown(w, h);
@@ -1922,7 +2093,7 @@ function hunt(w: World, h: HeroEntity, training: boolean, assisting = false): vo
     if (suppliesRunningOut(w, h) && !engagedByMonsters(w, h)) {
       b.nextSupplyAt = w.now + 90000;
       b.townWhy = 'previsão de estoque';
-      heroSay(w, h, 'supplyRun', {}, 0);
+      if (!partyOf(w, h.id)) heroSay(w, h, 'supplyRun', {}, 0);
       return planTown(w, h);
     }
   }
@@ -3121,6 +3292,8 @@ function restoreMainWeapon(w: World, h: HeroEntity): void {
 function planTown(w: World, h: HeroEntity, only?: TownStep[], then: HeroMode = 'decide', heal = false): void {
   const c = h.character;
   const steps: TownStep[] = [];
+  // em grupo e fora da cidade: ninguém vai embora calado (o motivo é visto antes de a viagem mexer nos prazos)
+  const reason = partyOf(w, h.id) && !inTown(w, h) ? (only ? 'resolver uma coisa rápida' : tripReason(w, h)) : null;
   if (only) steps.push(...only);
   else {
     const earn = lootValue(w, h);
@@ -3204,6 +3377,7 @@ function planTown(w: World, h: HeroEntity, only?: TownStep[], then: HeroMode = '
       return;
     }
   }
+  if (reason) announceTrip(w, h, reason, potionsOf(w, h) <= LOW_POTIONS ? 'restockGo' : undefined);
   h.brain.town = steps;
   h.brain.quarry = null;
   h.brain.townStartedAt = w.now;
@@ -3588,7 +3762,59 @@ function doorCost(w: World, h: HeroEntity, door: { x: number; y: number }): numb
   return Math.min(...gates.map((g) => chebyshev(g, h) + chebyshev(g, door)));
 }
 
+/**
+ * Sem poção e com gente atrás (fora da guerra): não troca golpe. Guarda a rixa para quando se recuperar e corre — para
+ * o abrigo, se der para entrar e houver dinheiro para repor; senão para longe, fora da cidade (ver runDry).
+ */
+function fleeFromPlayer(w: World, h: HeroEntity, foe: PlayerEntity): boolean {
+  const b = h.brain;
+  const since = b.fleeFrom?.id === foe.id ? b.fleeFrom.since : w.now;
+  b.fleeFrom = { id: foe.id, since, until: Math.min(w.now + 20000, since + 60000) };
+  heroSay(w, h, 'fleeBroke', { player: foe.character.name }, 20000);
+  markDanger(w, h, foe.id, 5 * 60000);
+  postponeRevenge(w, h, foe);
+  b.retreatWhy = `jogador: sem poção, fugindo de ${foe.character.name}`;
+  if (b.mode !== 'retreat') setMode(w, h, 'retreat');
+  return true;
+}
+
+/** A conta com quem o atacou fica para depois da recuperação (uma rixa por vez: a que já existe continua valendo). */
+function postponeRevenge(w: World, h: HeroEntity, foe: PlayerEntity): void {
+  const b = h.brain;
+  const g = b.grudge && b.grudge.until > w.now ? b.grudge : null;
+  if (g ? g.id !== foe.id : !attackedRecently(w, foe.id, h.id, 15000)) return;
+  b.grudge = { id: foe.id, until: Math.max(g?.until ?? 0, w.now + 45 * 60000) };
+  b.revengePending = true;
+}
+
+/**
+ * Um passo da fuga de gente sem poção. Despistou: volta a decidir a vida (repor, se tiver dinheiro; senão caçar para se
+ * recuperar). Encurralado e apanhando há um tempo: luta. Retorna false para seguir a fuga normal até o abrigo.
+ */
+function runDry(w: World, h: HeroEntity): boolean {
+  const b = h.brain;
+  const run = b.fleeFrom!;
+  const foe = actorById(w, run.id);
+  if (!foe || foe.dead || isPz(w.map, foe.x, foe.y) || chebyshev(foe, h) > 14 || w.now > run.until) {
+    b.fleeFrom = null;
+    setMode(w, h, 'decide');
+    return true;
+  }
+  if (attackedRecently(w, foe.id, h.id, 2500)) {
+    run.until = Math.min(w.now + 20000, run.since + 60000);
+    if (w.now - run.since > 6000 && chebyshev(foe, h) <= 2 && power(h) / Math.max(1, power(foe)) > 0.6) {
+      b.fleeFrom = null;
+      b.corneredUntil = w.now + 6000;
+      if (startPk(w, h, foe.id, 'revenge')) return true;
+    }
+  }
+  const locked = isPzLocked(w, h.id);
+  const shelter = !locked && Math.min(...w.map.doors.map((d) => doorCost(w, h, d))) <= (canResupply(w, h) ? 60 : 15);
+  return !shelter && runFrom(w, h, foe, true);
+}
+
 function retreat(w: World, h: HeroEntity): void {
+  if (h.brain.fleeFrom && !atWar(w) && !isPz(w.map, h.x, h.y) && runDry(w, h)) return;
   // guerra: fugiu de gente e já está longe dela, com a vida em dia — volta a caçar (não precisa atravessar o mapa até o templo)
   if (
     atWar(w) &&
@@ -3607,7 +3833,7 @@ function retreat(w: World, h: HeroEntity): void {
     const chased = [...w.monsters.values()].some(
       (m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= 8,
     );
-    if (!atWar(w) || !chased) return setMode(w, h, 'decide');
+    if ((!atWar(w) && potionsOf(w, h) > 0) || !chased) return setMode(w, h, 'decide');
   }
   // travado e cercado: luta (a fuga sem saída só entrega as costas)
   if (w.now < h.brain.fightBackUntil && currentTarget(w)) return hunt(w, h, true, true);
@@ -3616,6 +3842,7 @@ function retreat(w: World, h: HeroEntity): void {
     // chegou vivo: com poções de sobra volta à caça sem passar pela vila (a vida volta com poção e regeneração);
     // sem elas, antes de caçar de novo cura e repõe o estoque
     h.brain.prepare = potionsOf(w, h) < 6 || hpPct(h) < 0.5;
+    h.brain.fleeFrom = null;
     return setMode(w, h, 'decide');
   }
   if (shookThemOff(w, h)) return setMode(w, h, 'decide');
@@ -3847,8 +4074,9 @@ function synergy(a: string, b: string): number {
 const leaderScore = (x: PlayerEntity): number =>
   x.character.level + (x.character.vocation === 'knight' ? 4 : 0);
 
-function leaveHeroParty(w: World, h: HeroEntity, why: 'town' | 'time' | 'gap'): void {
+function leaveHeroParty(w: World, h: HeroEntity, why: 'town' | 'time' | 'gap', reason: string): void {
   if (!partyOf(w, h.id) || humanInParty(w, h)) return;
+  tellParty(w, h, 'partyGoodbye', { reason });
   leaveParty(w, h.id);
   h.brain.nextGroupAt = w.now + (why === 'town' ? 3 : 1 + w.rng.next() * 3) * 60000;
   h.brain.groupUntil = 0;
@@ -3873,11 +4101,14 @@ function heroGroupLife(w: World, h: HeroEntity): void {
     if (!b.groupUntil)
       b.groupUntil = w.now + (atWar(w) ? 4 + w.rng.next() * 10 : 8 + w.rng.next() * 17) * 60000;
     // cansou do grupo, nível muito diferente ou o líder foi para longe demais
-    if (w.now > b.groupUntil) return leaveHeroParty(w, h, 'time');
-    if (Math.abs(leader.character.level - h.character.level) > 10) return leaveHeroParty(w, h, 'gap');
+    // (não larga o time no meio de uma luta: espera acabar)
+    const busy = engagedByMonsters(w, h) || alliesAround(w, h).some((a) => 'brain' in a && engagedByMonsters(w, a as HeroEntity));
+    if (w.now > b.groupUntil && !busy) return leaveHeroParty(w, h, 'time', 'vou caçar sozinho um pouco');
+    if (Math.abs(leader.character.level - h.character.level) > 10 && !busy)
+      return leaveHeroParty(w, h, 'gap', 'nossos níveis ficaram muito diferentes');
     // (quem foi repor na vila volta para o grupo: só desiste se o líder sumiu de vez no mapa)
     if (leader.id !== h.id && chebyshev(leader, h) > (['town', 'follow', 'retreat', 'recover'].includes(b.mode) ? 160 : 40))
-      return leaveHeroParty(w, h, 'gap');
+      return leaveHeroParty(w, h, 'gap', 'a gente se afastou demais');
     // o líder convida mais um enquanto o grupo tem menos de 4
     if (party.leaderId !== h.id || party.members.length >= 4) return;
   } else if (
@@ -4108,6 +4339,9 @@ function summoned(w: World, h: HeroEntity): void {
   walkToLeader(w, h, to, { x: to.x, y: to.y, near: 2 }, chebyshev(to, h) > 15);
 }
 
+/** Motivos que justificam deixar o grupo por uns minutos (avisando); os outros esperam o líder ir à cidade. */
+const ESSENTIAL_TRIP = new Set(['mochila cheia', 'sem arma', 'sem poção', 'poucas poções', 'mana', 'cura', 'estoque para a guerra']);
+
 /** Membro do grupo com o humano como líder: anda junto, ajuda nas lutas, pega loot e dá poção se ele precisar. */
 function follow(w: World, h: HeroEntity): void {
   const b = h.brain;
@@ -4116,7 +4350,9 @@ function follow(w: World, h: HeroEntity): void {
   const heroLed = leader.id !== w.human.id;
   // grupo só de heróis: precisa da vila — vai, repõe (vida e mana) e volta para o grupo (antes saía do grupo e cada um
   // seguia sozinho: o grupo de 4 quase nunca caçava junto)
-  if (heroLed && !humanInParty(w, h) && needsTown(w, h) && !isPzLocked(w, h.id)) {
+  // (só pelo que não dá para adiar, e nunca no meio da luta; loot e equipamento esperam a ida do líder à cidade)
+  if (heroLed && ESSENTIAL_TRIP.has(townReason(w, h) ?? '') && !engagedByMonsters(w, h) && !isPzLocked(w, h.id)) {
+    needsTown(w, h); // (anota o motivo)
     planTown(w, h, undefined, 'follow', true);
     if (b.mode === 'town') {
       b.townOrdered = true;
@@ -4143,8 +4379,7 @@ function follow(w: World, h: HeroEntity): void {
   if (!heroLed) {
     const pots = potionsOf(w, h);
     if (supply === 'restock' && needsRestock(w, h) && !engagedByMonsters(w, h) && !isPzLocked(w, h.id)) {
-      heroSay(w, h, 'restockGo', { potions: pots }, 60000);
-      planTown(w, h, undefined, 'follow', true);
+      planTown(w, h, undefined, 'follow', true); // (avisa o grupo com o motivo, ver announceTrip)
       if (b.mode === 'town') {
         b.townOrdered = true; // (vale mesmo com você fora da vila)
         b.holdAt = null;
@@ -4159,6 +4394,8 @@ function follow(w: World, h: HeroEntity): void {
     !isPzLocked(w, h.id)
   )
     return planTown(w, h, undefined, 'follow');
+  else if (potionsOf(w, h) <= POTION_WARNING && canResupply(w, h))
+    heroSay(w, h, 'potionsWarning', { potions: potionsOf(w, h) }, 3 * 60000); // o líder herói também fica sabendo
   giftPotion(w, h);
   heroSay(w, h, 'followLeader', { player: leader.character.name }, 8 * 60000);
   const party = partyOf(w, h.id)!;
@@ -4182,7 +4419,13 @@ function follow(w: World, h: HeroEntity): void {
     !leaderFoe.dead &&
     !sameParty(w, h.id, leaderFoe.id) &&
     !canAttackActor(w, h, leaderFoe) &&
-    (!pacifist(w, h) || attackedRecently(w, leaderFoe.id, h.id, 30000))
+    (!pacifist(w, h) || attackedRecently(w, leaderFoe.id, h.id, 30000)) &&
+    // sem poção não entra em briga de gente (fora da guerra), a não ser para acabar com quem já está caindo; com você
+    // de líder ele ainda ajuda enquanto tem vida
+    (atWar(w) ||
+      potionsOf(w, h) > 0 ||
+      leaderFoe.character.health < leaderFoe.stats.maxHealth * 0.25 ||
+      (!heroLed && hpPct(h) > 0.5))
   ) {
     if (h.targetId !== leaderFoe.id) setTarget(w, leaderFoe.id);
     if (h.targetId === leaderFoe.id) pvpSpells(w, h, leaderFoe);
@@ -4303,13 +4546,16 @@ function allowedTarget(
   return true;
 }
 
+/** Poções de vida no fim. */
+function healLow(w: World, h: HeroEntity): boolean {
+  return potionHeal(w, h) < healGoal(h, w.now) * 0.2 || potionsOf(w, h) <= LOW_POTIONS;
+}
+
 /** Poções no fim: hora de ir à vila (ordem "recarregar"). */
 function needsRestock(w: World, h: HeroEntity): boolean {
   if (!canResupply(w, h)) return false; // sem dinheiro: não adianta ir
-  const heal = potionHeal(w, h) < healGoal(h, w.now) * 0.2 || potionsOf(w, h) <= LOW_POTIONS;
   const goal = manaGoal(w, h);
-  const mana = goal > 0 && manaStock(w, h) < goal * 0.15;
-  return heal || mana;
+  return healLow(w, h) || (goal > 0 && manaStock(w, h) < goal * 0.15);
 }
 
 /** Distância do ponto parado em que ele ainda alcança o líder (lurando, se o líder for muito longe, ele vai junto). */
@@ -4433,13 +4679,32 @@ function selfDefense(w: World, h: HeroEntity): boolean {
       !canAttackActor(w, h, a),
   );
   if (!foes.length) return false;
-  const foe = foes.sort((a, c) => power(a) - power(c))[0]!;
+  // (quem está em trégua com ele fica por último: um atacante novo vem antes)
+  const truce = (a: PlayerEntity) => (!atWar(w) && onTruce(w, h, a.id) ? 1 : 0);
+  const foe = foes.sort((a, c) => truce(a) - truce(c) || power(a) - power(c))[0]!;
   // na guerra a conta é lado contra lado (ele e os aliados por perto contra o atacante e os dele)
   const ratio = atWar(w) ? warOdds(w, h, foe) : power(h) / Math.max(1, power(foe));
   // com o grupo por perto ele aguenta mais: os colegas ajudam (ver follow, alvo do líder)
   const backup = atWar(w) ? 0 : alliesNear(w, h) * 0.25;
-  // guerra: com trégua (a briga já empatou), não volta a trocar poção com ele — sai de perto se puder
-  if (atWar(w) && onTruce(w, h, foe.id) && hpPct(h) > 0.25 && (warFlee(w, h, foe) || runFrom(w, h, foe)))
+  const foeHp = foe.character.health / Math.max(1, foe.stats.maxHealth);
+  if (potionsOf(w, h) === 0 && !loyalToHuman(w, h)) {
+    const finish = foeHp < 0.25 && hpPct(h) > 0.35; // ele já está caindo: termina
+    // sem poção não troca golpe: foge, caça para se recuperar e cobra depois (com o time por perto e em vantagem, luta)
+    if (!atWar(w) && !finish && !(backup > 0 && ratio + backup > 1.2 && hpPct(h) > 0.5) && w.now >= (b.corneredUntil ?? 0))
+      return fleeFromPlayer(w, h, foe);
+    // na guerra, idem — só enfrenta com vantagem clara ou se ele já encostou e a conta não é perdida
+    if (atWar(w) && !finish && ratio < 1.5 && (chebyshev(foe, h) > 1 || ratio < 0.8) && (warFlee(w, h, foe) || runFrom(w, h, foe)))
+      return true;
+  }
+  // o outro furou a trégua (segue mirando nele depois de uns segundos): ela acabou, defende-se como sempre
+  if (!atWar(w) && foe.targetId === h.id && (b.warTruce?.[foe.id] ?? Infinity) - w.now < FEUD_TRUCE_MS - 5000)
+    delete b.warTruce![foe.id];
+  // com trégua (a briga já empatou), não volta a trocar poção com ele — sai de perto se puder
+  if (
+    onTruce(w, h, foe.id) &&
+    hpPct(h) > 0.25 &&
+    (atWar(w) ? warFlee(w, h, foe) || runFrom(w, h, foe) : !loyalToHuman(w, h) && runFrom(w, h, foe, true))
+  )
     return true;
   if ((hpPct(h) > 0.35 && ratio + backup > 0.7) || hpPct(h) > 0.8) return startPk(w, h, foe.id, 'revenge');
   if (atWar(w)) return warFlee(w, h, foe) || startPk(w, h, foe.id, 'revenge');
@@ -4467,6 +4732,8 @@ function thinkPvp(w: World, h: HeroEntity): boolean {
   // (na guerra quem decide é thinkWar: o jogador é um inimigo como qualquer outro)
   if (!w.social.pvp || atWar(w) || h.dead || isPz(w.map, h.x, h.y)) return false;
   if (w.now < b.nextPkThinkAt) return false;
+  // sem poção não procura briga; e ninguém começa uma nas ruas da cidade (lá só se defende)
+  if (!pvpStocked(w, h) || inTown(w, h)) return false;
   // quem está numa sessão de PK (minoria) olha também os outros heróis; os demais só pensam em você
   const pker = tuning(h).pkBias > 0;
   const victims = [human, ...(pker ? w.heroes.values() : [])].filter(
@@ -4474,7 +4741,8 @@ function thinkPvp(w: World, h: HeroEntity): boolean {
       v !== h &&
       !v.dead &&
       !sameParty(w, h.id, v.id) &&
-      !isPz(w.map, v.x, v.y) &&
+      !inTown(w, v) &&
+      !onTruce(w, h, v.id) &&
       chebyshev(v, h) <= 9,
   );
   if (!victims.length) return false;
@@ -4515,6 +4783,7 @@ function thinkPvp(w: World, h: HeroEntity): boolean {
 /** Fim da vingança (uma vez só, vencendo ou não): esquece a rixa e a conta com ele; da próxima vez, recomeça. */
 function endRevenge(w: World, h: HeroEntity, foe: PlayerEntity, won: boolean): void {
   h.brain.grudge = null;
+  h.brain.revengePending = false;
   forgetKiller(w, h.id, foe.id);
   if (won) heroSay(w, h, 'revengeDone', { player: foe.character.name }, 0);
 }
@@ -4573,6 +4842,21 @@ function pk(w: World, h: HeroEntity): void {
     heroSay(w, h, 'pkEscaped', { player: victim.character.name }, 60000);
     return setMode(w, h, 'decide');
   }
+  const ordered = b.order?.kind === 'attack' && b.order.targetId === victim.id;
+  if (!ordered && !loyalToHuman(w, h)) {
+    // a vítima chegou à cidade e não está revidando: acabou a perseguição (nada de matança na rua, nem na guerra)
+    if (inTown(w, victim) && !attackedRecently(w, victim.id, h.id, 4000)) {
+      heroSay(w, h, 'pkEscaped', { player: victim.character.name }, 60000);
+      return setMode(w, h, 'decide');
+    }
+  }
+  if (!atWar(w) && !ordered && !loyalToHuman(w, h)) {
+    // acabou a poção e a briga não está ganha: larga, se recupera e volta depois
+    const vhp = victim.character.health / Math.max(1, victim.stats.maxHealth);
+    const winning = vhp < 0.25 ? hpPct(h) > 0.35 : hpPct(h) >= 0.6 && vhp < hpPct(h);
+    if (potionsOf(w, h) === 0 && !winning && w.now >= (b.corneredUntil ?? 0)) return void fleeFromPlayer(w, h, victim);
+    if (feudCheck(w, h, victim, vhp)) return;
+  }
   if (hpPct(h) < 0.3 && potionsOf(w, h) === 0) {
     heroSay(w, h, 'flee', { player: victim.character.name }, 0);
     return setMode(w, h, 'retreat');
@@ -4581,6 +4865,43 @@ function pk(w: World, h: HeroEntity): void {
   if (h.targetId !== victim.id) setTarget(w, victim.id);
   keepHaste(w, h);
   if (h.targetId === victim.id) pvpSpells(w, h, victim);
+}
+
+/** Fora da guerra: depois deste tempo sem ninguém ceder, a briga é empate (e a trégua dura alguns minutos). */
+const FEUD_STALE_MS = 45000;
+const FEUD_TRUCE_MS = 5 * 60000;
+
+/**
+ * Briga empatada fora da guerra (as poções curam o que o outro tira): trégua entre os dois LADOS. Só entre os dois não
+ * bastava — a magia de área acerta os colegas, cada um revida por si e a confusão arrastava o campo inteiro por minutos.
+ * Contra você não há trégua marcada (quem decide parar é você). True se largou.
+ */
+function feudCheck(w: World, h: HeroEntity, foe: PlayerEntity, foeHp: number): boolean {
+  const b = h.brain;
+  if (foe.id === w.human.id || w.now < (b.corneredUntil ?? 0)) return false;
+  if (onTruce(w, h, foe.id) && foeHp > 0.25) {
+    setMode(w, h, 'decide');
+    return true;
+  }
+  if (!b.feud || w.now - b.feud.last > 20000) b.feud = { since: w.now, last: w.now };
+  b.feud.last = w.now;
+  // (o outro está quase caindo: insiste mais um pouco)
+  const patience = foeHp > 0.35 ? FEUD_STALE_MS : FEUD_STALE_MS * 1.7;
+  if (w.now - b.feud.since < patience || foeHp < 0.2) return false;
+  const side = (id: string): HeroEntity[] =>
+    (partyOf(w, id)?.members ?? [id]).flatMap((m) => w.heroes.get(m) ?? []);
+  const until = w.now + FEUD_TRUCE_MS;
+  const [ours, theirs] = [side(h.id), side(foe.id)];
+  for (const [from, to] of [[ours, theirs], [theirs, ours]] as const)
+    for (const a of from) {
+      const t = (a.brain.warTruce ??= {});
+      for (const [id, end] of Object.entries(t)) if (end <= w.now) delete t[id];
+      for (const c of to) t[c.id] = until;
+      a.brain.feud = null;
+    }
+  heroSay(w, h, 'pkTruce', { player: foe.character.name }, 0);
+  setMode(w, h, 'decide');
+  return true;
 }
 
 /**
@@ -4596,6 +4917,8 @@ function warPkCheck(w: World, h: HeroEntity, victim: PlayerEntity): boolean {
   const elapsed = w.now - b.stepStartedAt;
   const used = (b.pkPotions ?? potionsOf(w, h)) - potionsOf(w, h);
   const vhp = victim.character.health / Math.max(1, victim.stats.maxHealth);
+  // acabou a poção no meio da briga e ela não está ganha: sai para repor em vez de morrer trocando golpe
+  if (potionsOf(w, h) === 0 && odds < 1.5 && vhp > 0.25 && warFlee(w, h, victim)) return true;
   const teamwork = allActors(w).some((a) => a !== h && a.targetId === victim.id && isWarAlly(w, h.id, a.id)) ? 1.4 : 1;
   const stale =
     // (com colegas no mesmo alvo, insiste mais: o time acaba vencendo a cura do outro)
@@ -4840,9 +5163,13 @@ function thinkWar(w: World, h: HeroEntity): boolean {
     const close = foes.filter((f) => chebyshev(f, h) <= 7);
     const pressure = close.reduce((s2, f) => s2 + power(f), 0);
     const mode = w.social.war.mode;
+    // nas ruas da cidade ninguém começa briga: quem não está sendo atacado segue a vida (repõe e sai para caçar), em vez
+    // de recuar de quem só está de passagem — antes a guerra inteira ficava presa ali
+    const street = inTown(w, h);
+    const threatened = !street || close.some((f) => attackedRecently(w, f.id, h.id, 8000));
     const flee =
       warRecovering(w, h) || skullOf(w, h.id)?.kind === 'red' ? 0.9 : mode === 'ffa' ? 0.55 : alliesNear(w, h) ? 0.6 : 0.7;
-    if (close.length && sideStrength(w, h) / Math.max(1, pressure) < flee) {
+    if (close.length && threatened && sideStrength(w, h) / Math.max(1, pressure) < flee) {
       const worst = [...close].sort((a, c) => power(c) - power(a))[0]!;
       if (warFlee(w, h, worst)) return true;
     }
@@ -4852,6 +5179,7 @@ function thinkWar(w: World, h: HeroEntity): boolean {
       const recovering = warRecovering(w, h);
       let best: { foe: PlayerEntity; score: number } | null = null;
       for (const foe of foes) {
+        if ((street || inTown(w, foe)) && !attackedRecently(w, foe.id, h.id, 8000)) continue;
         const odds = warOdds(w, h, foe);
         const foeHp = foe.character.health / Math.max(1, foe.stats.maxHealth);
         const finisher = foeHp < 0.35 && odds >= (recovering ? 1.1 : 0.85) && hp > 0.35;
@@ -4926,7 +5254,7 @@ function maybeBetray(w: World, h: HeroEntity): boolean {
   b.nextBetrayAt = w.now + 20000 + w.rng.next() * 20000;
   const p = partyOf(w, h.id);
   if (!p || p.guild !== undefined || p.members.includes(w.human.id)) return false;
-  if (hpPct(h) < 0.6 || engagedByMonsters(w, h) || warRecovering(w, h)) return false;
+  if (hpPct(h) < 0.6 || engagedByMonsters(w, h) || warRecovering(w, h) || inTown(w, h)) return false;
   const t = h.hero.temperament;
   const loyalty = (1 - t.greed) * 0.5 + t.sociability * 0.25 + t.caution * 0.25;
   for (const id of p.members) {
@@ -5017,7 +5345,7 @@ function raid(w: World, h: HeroEntity): void {
     setMode(w, h, 'decide');
   };
   // fora da guerra, a caçada é a vingança contra quem o matou (PK ligado)
-  const vendetta = !atWar(w) && !!foe && w.social.pvp && b.grudge?.id === foe.id && w.now <= b.grudge.until;
+  const vendetta = !atWar(w) && !!foe && w.social.pvp && b.grudge?.id === foe.id && w.now <= b.grudge.until && !onTruce(w, h, foe.id);
   if (
     (!atWar(w) && !vendetta) ||
     !foe ||
@@ -5108,12 +5436,26 @@ function warFlee(w: World, h: HeroEntity, foe: PlayerEntity): boolean {
 }
 
 /** Afasta-se do inimigo (sem abrigo nem aliado para onde correr): um ponto livre do lado oposto a ele. */
-function runFrom(w: World, h: HeroEntity, foe: PlayerEntity): boolean {
+function runFrom(w: World, h: HeroEntity, foe: PlayerEntity, avoidTown = false): boolean {
   const dx = Math.sign(h.x - foe.x) || (w.rng.chance(0.5) ? 1 : -1);
   const dy = Math.sign(h.y - foe.y);
   if (h.targetId && !w.monsters.has(h.targetId)) setTarget(w, null);
   keepHaste(w, h);
   if (h.path?.length && isMoving(h, w.now)) return true;
+  // sem poção: para fora da cidade (é onde todo mundo passa) e, se o lado oposto estiver fechado, pelos lados
+  if (avoidTown) {
+    const dirs = [[dx, dy], [dx, 0], [0, dy || 1], [dx, dy ? -dy : 1], [dy || 1, dx], [0, -(dy || 1)]] as const;
+    for (const city of inTown(w, h) ? [false, true] : [false])
+      for (const d of [14, 10, 7, 4])
+        for (const [sx, sy] of dirs) {
+          const p = { x: h.x + sx * d, y: h.y + sy * d };
+          if (!canEnter(w, p.x, p.y, false, h.id) || isPz(w.map, p.x, p.y) || (!city && inTown(w, p))) continue;
+          h.path = null;
+          goTo(w, h, p.x, p.y, 4000);
+          if (h.path) return true;
+        }
+    return false;
+  }
   for (const d of [14, 10, 7, 4]) {
     const x = h.x + dx * d;
     const y = h.y + dy * d;
@@ -5399,6 +5741,7 @@ export function orderHero(
       return;
     }
     // vila: vende, guarda, repõe e se cura; sem nada a resolver, passa pelo templo mesmo assim
+    b.partyTrip = { at: w.now, why: 'ordem do líder' }; // (foi você quem mandou: não repete o motivo, só avisa na volta)
     planTown(w, h, undefined, 'follow', true);
     if (b.mode !== 'town') planTown(w, h, [{ kind: 'heal' }], 'follow');
     if (b.mode === 'town') b.townOrdered = true;
@@ -5519,7 +5862,7 @@ function plannedRevenge(w: World, h: HeroEntity): boolean {
   const g = b.grudge;
   if (!g || w.now > g.until || !w.social.pvp || b.mode === 'pk') return false;
   const foe = actorById(w, g.id);
-  if (!foe || foe.dead || sameParty(w, h.id, foe.id)) return false;
+  if (!foe || foe.dead || sameParty(w, h.id, foe.id) || (!atWar(w) && onTruce(w, h, foe.id))) return false;
   if (
     chebyshev(foe, h) > 9 ||
     isPz(w.map, foe.x, foe.y) ||
@@ -5528,8 +5871,15 @@ function plannedRevenge(w: World, h: HeroEntity): boolean {
   )
     return false;
   if (canAttackActor(w, h, foe)) return false;
-  if (strengthWithAllies(w, h) / Math.max(1, power(foe)) > 1.1 && hpPct(h) > 0.6)
+  // (sem poção, ou na rua da cidade, a conta espera)
+  if (
+    strengthWithAllies(w, h) / Math.max(1, power(foe)) > 1.1 &&
+    hpPct(h) > 0.6 &&
+    (atWar(w) || (pvpStocked(w, h) && !inTown(w, foe) && !inTown(w, h)))
+  ) {
+    b.revengePending = false;
     return startPk(w, h, foe.id, 'revenge');
+  }
   heroSay(w, h, 'revengeLater', { player: foe.character.name }, 120000);
   return false;
 }
@@ -6053,8 +6403,10 @@ function humanRoutine(w: World, h: HeroEntity): boolean {
   if (!hm.leaving && w.now >= hm.sessionEnds - 5 * 60000 && w.now < hm.sessionEnds) heroSay(w, h, 'tired', {}, 10 * 60000);
   if (!hm.leaving && w.now >= hm.sessionEnds && freeToLeave(w, h)) {
     hm.leaving = true;
-    heroSay(w, h, 'bye', {}, 0);
-    if (partyOf(w, h.id)) leaveParty(w, h.id);
+    if (partyOf(w, h.id)) {
+      tellParty(w, h, 'bye');
+      leaveParty(w, h.id);
+    } else heroSay(w, h, 'bye', {}, 0);
   }
   if (hm.leaving) {
     if (humanInParty(w, h)) {

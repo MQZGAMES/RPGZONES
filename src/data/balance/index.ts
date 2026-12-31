@@ -32,5 +32,7 @@ export const BALANCE: BalanceConfig = {
   // 6 faixas x 3 espécies; cada faixa com o dobro de vida e ataque da anterior (32x da primeira à última)
   // xpRate: experiência das criaturas a 1/4 da base (temporada 2 deixou pela metade; nov/2026 cortou mais 50%)
   // hpRate: vida de todas as criaturas em dobro (nov/2026)
-  creatures: { baseHealth: 40, baseAttack: 5, baseExperience: 12, baseGold: 4.5, tierRatio: 2, xpRatio: 3, goldRatio: 2.2, leashMultiplier: 2, speedScale: 0.7, xpRate: 0.25, hpRate: 2 },
+  // goldRate: o ouro acompanha a vida dobrada (dez/2026) — cada abate leva o dobro do tempo e paga o dobro
+  // potionRate: e gasta mais poção, então as criaturas deixam poção com mais frequência (dez/2026)
+  creatures: { baseHealth: 40, baseAttack: 5, baseExperience: 12, baseGold: 4.5, tierRatio: 2, xpRatio: 3, goldRatio: 2.2, leashMultiplier: 2, speedScale: 0.7, xpRate: 0.25, hpRate: 2, goldRate: 2, potionRate: 1.6 },
 };

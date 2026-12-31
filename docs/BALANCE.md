@@ -501,6 +501,7 @@ Ajustes centralizados em `src/data/pricing.ts` (valem para o `value` dos itens e
 - `BALANCE.creatures.xpRate` 0,5 → 0,25: a XP de toda criatura cai pela metade (1/4 da base; mínimo 1).
 - Ataque, ouro e loot não mudaram (o ouro continua × vida·√ataque **sem** o `hpRate`): cada abate leva ~2× mais tempo,
   então ouro por hora e XP por hora caem juntos (XP por hora ~1/4 da anterior).
+  **Ouro e chance de poção mudaram em dez/2026** (`goldRate` 2, `potionRate` 1,6): ver a última seção.
 
 ## Magic Level: avaliação (nov/2026)
 Só avaliação, sem mudança. Números de `spellRange` (média antes de armadura/resistência) com o ML medido em 3 h
@@ -626,3 +627,41 @@ Antes o ML dos magos disparava no começo (≈30 na primeira hora) e empacava (�
   total gasta pela curva antiga e é recalculado na curva nova. Ex.: Sorcerer ML 50 → 65; Paladin 25 → 15; Knight 18 → 8,
   com o mesmo poder mágico ou um pouco mais.
 - A perda de ML na morte passou a usar a curva da vocação (antes usava a curva padrão).
+
+## Loot mais justo, grupo que avisa e PK sem poção (dez/2026)
+- **Ouro ×2** (`BALANCE.creatures.goldRate = 2`): compensa a vida dobrada de nov/2026, que cortou o ouro por hora pela
+  metade. **Chance de poção ×1,6** (`potionRate`, teto de 50% por item). Equipamento e itens raros não mudaram.
+- **Sem poção não começa briga**: atacado, foge; repõe se tem dinheiro, senão caça o que dá conta. A rixa fica guardada e
+  a vingança vem quando ele está estocado. Sem saída, luta.
+- **Trégua** (fora da guerra): briga de mais de 45 s sem o inimigo ceder → os dois grupos largam por 5 min. Quem fura a
+  trégua leva o troco. Não vale contra o jogador.
+- **A cidade não é arena, nem na guerra**: na rua o herói só enfrenta quem o atacou, e a perseguição acaba ali.
+- **Medição** (`tests/tools/party-pk-recovery.test.ts`; mundo com 30 heróis soltos, sementes 11/23/37, 600 de ouro inicial,
+  60 min por semente = 90 h de herói por nível; "antes" = main b2cdfb1). O resultado é do pacote inteiro: o efeito do ouro,
+  das poções e da IA não foi separado.
+
+  | Por hora de herói | nv 8 antes → depois | nv 20 antes → depois | nv 45 antes → depois |
+  |---|---|---|---|
+  | Ouro | 3.338 → 8.648 | 3.573 → 8.579 | 3.741 → 8.962 |
+  | XP | 5.578 → 8.309 | 7.160 → 9.338 | 7.930 → 9.612 |
+  | Abates | 240 → 262 | 231 → 248 | 207 → 217 |
+
+  | Total em 90 h | nv 8 antes → depois | nv 20 antes → depois | nv 45 antes → depois |
+  |---|---|---|---|
+  | Brigas entre heróis (sem poção / na cidade) | 309 (204 / 240) → 38 (0 / 2) | 20 (9 / 17) → 22 (0 / 0) | 0 → 0 |
+  | Mortes por PK (na cidade) | 28 (23) → 3 (0) | 3 (2) → 1 (0) | 0 → 0 |
+  | Mortes por criatura | 18 → 13 | 11 → 12 | 4 → 10 |
+  | Saídas do grupo (sem aviso) | 246 (85) → 225 (0) | 248 (114) → 247 (0) | 245 (110) → 252 (0) |
+  | Tempo em grupo | 82% → 82% | 83% → 82% | 83% → 81% |
+
+  As brigas do nível 8 "antes" vieram quase todas de uma semente (27 das 28 mortes na 11). No nível 45 as mortes por
+  criatura subiram de 4 para 10 em 90 h: pouco evento para afirmar causa, mas é o número a vigiar.
+
+  | Guerra "cada um por si", nv 20 (40 min × 3 sementes = 60 h de herói) | antes | depois |
+  |---|---|---|
+  | Ouro/h · XP/h · abates/h | 516 · 674 · 60 | 2.750 · 1.602 · 125 |
+  | Brigas (sem poção / na cidade) | 2.635 (942 / 2.135) | 2.366 (191 / 666) |
+  | Mortes por PK (sem poção / na cidade) | 112 (65 / 100) | 104 (39 / 12) |
+  | Saídas do grupo (sem aviso) | 142 (33) | 155 (0) |
+
+  A guerra continua matando quase o mesmo, mas fora da cidade; o que mudou foi parar de prender todo mundo nas ruas.

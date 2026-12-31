@@ -108,7 +108,7 @@ npm run test:e2e     # fluxos no navegador (Playwright, usa o Chrome instalado)
 ## Morte, recomeço e novos recursos
 - **Recomeçar depois da morte**: o herói renasce com o ouro do banco e refaz a vida — saca, repõe as poções, caça e compra equipamento aos poucos. Antes de comprar tudo de novo ele **avalia o saco de morte**: se dá conta das criaturas ao redor (com o que tem agora, magias incluídas), volta e recupera o loot (reavalia a cada 20 s, até 3 tentativas).
 - **Caveira vermelha**: quem morre assim perde também o equipamento; a primeira compra é uma **arma** (a melhor que o banco paga), depois poções e, com o tempo, o resto. Sem arma o herói **ataca com magias** (as magias que pedem arco ou arma valem mesmo sem arma nas mãos, e a régua de ameaça conta o dano dos feitiços).
-- **Poções acabando**: com 2 poções de vida e dinheiro (bolsa + loot + banco) ele avisa, corre à vila, vende o loot, compra e volta à caça — em vez de ficar entre as criaturas até morrer. Sem dinheiro, só luta o que é bem folgado e foge cedo. Fugir sem rota livre vira luta. "Cercado" só faz fugir quando a luta não é folgada; depois de fugir ele evita a área e as criaturas por alguns minutos.
+- **Poções acabando**: com 2 poções de vida e dinheiro (bolsa + loot + banco) ele avisa, corre à vila, vende o loot, compra e volta à caça — em vez de ficar entre as criaturas até morrer. Sem dinheiro (menos de 5 poções), não vai à toa: caça o que é bem folgado, com preferência pelo que paga melhor, até poder repor. Fugir sem rota livre vira luta. "Cercado" só faz fugir quando a luta não é folgada; depois de fugir ele evita a área e as criaturas por alguns minutos.
 - **Menos tempo na vila**: chegar vivo com poções de sobra não obriga mais a passada pelo templo; Sorcerer e Druid sacam o ouro do estoque de mana de uma vez (uma ida em vez de uma a cada 3 min).
 - **Sem flechas no loot**: goblins e bandidos não dropam mais flechas (as antigas continuam vendáveis).
 - **Criar poção**: *Criar Poção de Mana* (Sorcerer, nível 18) e *Criar Poção de Vida* (Druid, nível 22) transformam mana em uma poção forte na mochila. Custo = 4× o que a poção recupera (560 de mana → Poção de Mana Forte de 140; 640 → Poção de Vida Forte de 160). Sem espaço na mochila a magia não gasta mana. Heróis usam quando o estoque está baixo e sobra mana.
@@ -403,7 +403,7 @@ retirar) — e pensado primeiro para o celular.
 **Memória e PK**
 - **Caças lembradas**: a caça que mais rendeu ganha preferência.
 - **Jogadores perigosos**: quem atacou ou matou o herói (ou um colega) fica marcado; com o PK ligado, se ele aparecer e o grupo não for forte o bastante, o herói avisa e sai de perto.
-- **Revanche planejada**: contra o jogador ou outro herói, só quando ele (com os colegas por perto) estiver bem mais forte; senão avisa que "a conta fica para depois". O líder do grupo guarda a rixa dos membros.
+- **Revanche planejada**: contra o jogador ou outro herói, só quando ele (com os colegas por perto) estiver bem mais forte; senão avisa que "a conta fica para depois". Só cobra com 3+ poções e fora da cidade; sem isso a rixa fica guardada até ele se recuperar. O líder do grupo guarda a rixa dos membros.
 
 **Comportamento e comunicação**
 - **Personalidade**: Boladex *Agressivo*, Maguim *Ganancioso*, Mano Cura *Cauteloso*, Distanciado *Equilibrado* — muda o risco aceito, a hora de fugir e de beber poção, e quanto loot busca/carrega. Aparece no menu do herói e no painel do grupo.
@@ -708,3 +708,22 @@ Pixelify Sans (logotipo), ambas SIL Open Font License, via @fontsource.
   chega perto e, quando o circular trava num canto, procura uma saída alguns passos adiante.
 - **Cerco**: quase cercado (uma saída e 2+ criaturas encostadas), ele sai antes de fechar. O Knight abre caminho com
   menos de 55% de vida. Sem nenhuma poção de vida, corre para a vila ignorando todos, exceto no grupo "suicida".
+
+## Grupo avisa, sem poção não briga e loot mais justo (dez/2026)
+- **Ninguém some do grupo**: quem vai à cidade avisa antes com o motivo ("minhas poções estão acabando", "mochila cheia"…),
+  volta sozinho e avisa que voltou. Com você no grupo, o aviso aparece também no chat. Quem sai do grupo se despede com o
+  motivo e não sai no meio de uma luta.
+- **Idas só pelo essencial**: poção, mana, mochila cheia ou sem arma. Vender loot e trocar equipamento esperam a ida do
+  líder; o líder herói leva o time inteiro para repor junto.
+- **Sem poção não começa briga** (precisa de 3+ poções, curando mais que uma vida cheia). Atacado sem poção, ele foge para
+  fora da cidade e só luta encurralado, com o time em vantagem ou para terminar quem já está caindo.
+- **Recuperação e vingança**: com dinheiro, repõe; sem dinheiro, caça para juntar. A rixa fica guardada e, abastecido, ele
+  avisa que vai cobrar. Só cobra fora da cidade.
+- **Cidade não é arena**: nenhum herói começa briga nas ruas, nem na guerra, e a perseguição acaba quando a
+  vítima chega lá sem revidar. Atacado na rua, ele se defende.
+- **Trégua**: briga que passa de 45 s sem ninguém ceder é empate. Os dois grupos inteiros largam por 5 min, em vez de a magia
+  de área puxar um a um para a confusão. Quem furar a trégua leva o troco, e contra você ela não vale.
+- **Guerra**: sem poção, recua para repor, a não ser que esteja com vantagem clara.
+- A sua ordem de ataque continua valendo em todos os casos.
+- **Loot**: ouro das criaturas ×2 (acompanha a vida dobrada em novembro) e poções caem 60% mais (chance máxima de 50%).
+  Equipamento e troféus não mudaram. Medições em `docs/BALANCE.md`.
