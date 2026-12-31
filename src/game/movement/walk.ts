@@ -7,20 +7,33 @@ import type { World } from '../simulation/World';
 import { message } from '../simulation/World';
 import { canEnter, pathTo } from './movement';
 
+// memory reused between searches: only the cells touched by the previous one are cleared
+let danger = new Uint8Array(0);
+const touched: number[] = [];
+
 /** Custo extra perto de monstros vivos: o caminho contorna as criaturas quando dá (viagem pelo mini mapa). */
 function monsterAvoidance(w: World): (x: number, y: number) => number {
-  const danger = new Map<number, number>();
-  for (const m of monsterList(w)) {
+  const { width, height } = w.map;
+  const size = width * height;
+  if (danger.length !== size) danger = new Uint8Array(size);
+  else for (let k = 0; k < touched.length; k++) danger[touched[k]!] = 0;
+  touched.length = 0;
+  const list = monsterList(w);
+  for (let k = 0; k < list.length; k++) {
+    const m = list[k]!;
     if (!m.alive) continue;
     const r = Math.min(3, Math.max(2, m.def.aggroRadius));
     for (let dy = -r; dy <= r; dy++)
       for (let dx = -r; dx <= r; dx++) {
-        const d = Math.max(Math.abs(dx), Math.abs(dy));
-        const i = (m.y + dy) * w.map.width + (m.x + dx);
-        danger.set(i, Math.max(danger.get(i) ?? 0, (r + 1 - d) * 4));
+        const i = (m.y + dy) * width + (m.x + dx);
+        if (i < 0 || i >= size) continue;
+        const cost = (r + 1 - Math.max(Math.abs(dx), Math.abs(dy))) * 4;
+        if (danger[i]! >= cost) continue;
+        if (!danger[i]) touched.push(i);
+        danger[i] = cost;
       }
   }
-  return (x, y) => danger.get(y * w.map.width + x) ?? 0;
+  return (x, y) => danger[y * width + x]!;
 }
 
 export function planWalk(w: World, x: number, y: number, opts: { quiet?: boolean; maxNodes?: number; avoidMonsters?: boolean; stopWithin?: number } = {}): boolean {

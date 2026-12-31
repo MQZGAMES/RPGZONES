@@ -70,13 +70,12 @@ function nearestActor(
 ): PlayerEntity | null {
   let best: PlayerEntity | null = null;
   let bestD = Infinity;
-  for (const a of actors) {
-    if (!targetable(w, a)) continue;
+  for (let i = 0; i < actors.length; i++) {
+    const a = actors[i]!;
     const d = chebyshev(m, a);
-    if (d <= radius && d < bestD) {
-      best = a;
-      bestD = d;
-    }
+    if (d > radius || d >= bestD || !targetable(w, a)) continue;
+    best = a;
+    bestD = d;
   }
   return best;
 }
