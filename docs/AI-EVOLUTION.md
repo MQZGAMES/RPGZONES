@@ -10,6 +10,13 @@ node scripts/scorecard.mjs --levels 1,20,45,80 --seeds 11,23 --minutes 12 --warm
 24 heroes live on their own for 12 minutes after a 3 minute warm-up. `xph` = XP per hour, `trips` = trips to town per hour,
 `townPct` = share of the time spent in town, `lives` / `manas` = full bars carried in potions when they leave town.
 
+## v0.3.2 (2026-12-31): the order to attack a character works
+
+"Atacar meu alvo" against a character took the hero's whole step without running the fight routine: basic attacks only, no
+spells. It was also refused when the enemy was only marked. Now the order runs `pk`, accepts the marked character, and heroes
+who are far or in a protected area walk to the target. Team of three, level 30, 20 s: 252 -> 1,373 damage (same as following
+the leader's target: 1,388).
+
 ## v0.3.0 (2026-12-31): most players hunt alone
 
 The owner's observation: most players like to hunt alone, a few in pairs, fewer in trios, and rarely in fours. Before, almost
