@@ -375,11 +375,11 @@ export class GameSession {
   private lastHeroTap: { id: string; at: number } | null = null;
   /** Salva o progresso de um herói (no máx. a cada 20 s, exceto `force`). */
   saveHero(heroId: string, force = false): Promise<void> {
-    const h = [...this.sim.world.heroes.values()].find((x) => x.hero.id === heroId);
+    const h = [...this.sim.world.heroes.values()].find((x) => x.hero.id === heroId || x.id === heroId);
     if (!h) return Promise.resolve();
     const now = performance.now();
-    if (!force && now - (this.heroSavedAt.get(heroId) ?? -Infinity) < 20000) return Promise.resolve();
-    this.heroSavedAt.set(heroId, now);
+    if (!force && now - (this.heroSavedAt.get(h.hero.id) ?? -Infinity) < 20000) return Promise.resolve();
+    this.heroSavedAt.set(h.hero.id, now);
     return this.saves.save(heroSnapshot(this.sim.world, h)).catch(() => undefined);
   }
   private saveHeroes(): Promise<void> {
