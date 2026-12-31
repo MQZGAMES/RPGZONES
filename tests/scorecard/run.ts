@@ -71,7 +71,7 @@ function normalGear(voc: VocationId, level: number): Partial<Record<EquipSlot, s
       name: h.character.name, vocation: h.character.vocation, start: h.character.level, townMs: 0, modeMs: {} as Record<string, number>,
       why: {} as Record<string, number>, trips: 0, leftPots: [] as number[], leftMana: [] as number[], lives: [] as number[], manas: [] as number[], stayMs: [] as number[], inSince: 0,
       potionGold: 0, xp0: h.character.experience, gold0: h.character.gold + h.character.bankGold, inTown: true, mode: '',
-      dryMs: 0, gear: 0, kills: 0, healPots: 0, manaPots: 0, dealt: 0, casts: {} as Record<string, number>, manaPct: 0, ticks: 0, quarry: {} as Record<string, number>,
+      dryMs: 0, gear: 0, kills: 0, healPots: 0, manaPots: 0, dealt: 0, casts: {} as Record<string, number>, manaPct: 0, ticks: 0, goldIn: 0, goldOut: 0, last: h.character.gold + h.character.bankGold, trace: [] as object[], quarry: {} as Record<string, number>,
     };
     h.scope.events.on('itemUsed', (e) => {
       const p = price(e.itemId);
@@ -115,6 +115,19 @@ function normalGear(voc: VocationId, level: number): Partial<Record<EquipSlot, s
       const mode = h.dead ? 'dead' : h.brain.mode;
       s.modeMs[mode] = (s.modeMs[mode] ?? 0) + 500;
       if (mode === 'hunt' && h.brain.quarry) s.quarry[h.brain.quarry] = (s.quarry[h.brain.quarry] ?? 0) + 500;
+      // money: every rise counts as income and every fall as spending (deposits do not change the sum)
+      const purse = h.character.gold + h.character.bankGold;
+      if (purse > s.last) s.goldIn += purse - s.last;
+      else s.goldOut += s.last - purse;
+      s.last = purse;
+      if ((k + 1) % (120 * Number(process.env.SC_TRACE || 30)) === 0) {
+        const worn = Object.values(h.character.equipment).flatMap((it) => (it ? [w.data.items[it.itemId]!] : []));
+        s.trace.push({
+          min: (k + 1) / 120, level: h.character.level, purse, goldIn: Math.round(s.goldIn), goldOut: Math.round(s.goldOut), potions: Math.round(s.potionGold),
+          gear: Math.round(worn.reduce((a, d) => a + (d.itemLevel ?? d.minLevel ?? 1), 0) / Math.max(1, worn.length)), slots: worn.length,
+          rare: worn.filter((d) => d.quality === 'rare').length, epic: worn.filter((d) => d.quality === 'epic').length,
+        });
+      }
       if (mode === 'hunt') {
         s.ticks++;
         s.manaPct += h.character.mana / Math.max(1, h.stats.maxMana);
@@ -159,7 +172,7 @@ function normalGear(voc: VocationId, level: number): Partial<Record<EquipSlot, s
       potionGoldH: Math.round(s.potionGold / hours),
       goldH: Math.round((c.gold + c.bankGold - s.gold0) / hours),
       killsH: Math.round(s.kills / hours), healPotsH: Math.round(s.healPots / hours), manaPotsH: Math.round(s.manaPots / hours),
-      dealtMin: Math.round(s.dealt / minutes), manaPct: Math.round((s.manaPct / Math.max(1, s.ticks)) * 100), casts: s.casts,
+      dealtMin: Math.round(s.dealt / minutes), manaPct: Math.round((s.manaPct / Math.max(1, s.ticks)) * 100), casts: s.casts, trace: s.trace,
       gearPct: Math.round((gearOf(h) / Math.max(1, s.gear) - 1) * 100),
       modes: Object.fromEntries(Object.entries(s.modeMs).map(([k, v]) => [k, Math.round((v / (minutes * 60000)) * 100)])),
       why: s.why, quarry: Object.entries(s.quarry).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k),

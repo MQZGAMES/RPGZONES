@@ -5,48 +5,16 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'vitest';
 import { GAME_DATA } from '../../src/data';
-import { createCharacter } from '../../src/domain/rules/character';
-import { computeStats, weaponSkillLevel, type DerivedStats } from '../../src/domain/rules/stats';
-import { blockChance, distanceHitChance, maxWeaponDamage, spellRange } from '../../src/domain/rules/damage';
-import type { EquipSlot, ItemDef, MonsterDef, SpellDef } from '../../src/domain/entities/definitions';
+import { weaponSkillLevel, type DerivedStats } from '../../src/domain/rules/stats';
+import { averageWandHit, blockChance, distanceHitChance, maxWeaponDamage, spellRange } from '../../src/domain/rules/damage';
+import type { MonsterDef, SpellDef } from '../../src/domain/entities/definitions';
 import type { CharacterState } from '../../src/domain/entities/character';
 import type { VocationId } from '../../src/domain/value-objects/ids';
+import { profile, wandPowerOf } from './helpers/profile';
 
 const D = GAME_DATA;
 const VOCS: VocationId[] = ['knight', 'paladin', 'sorcerer', 'druid'];
 const LEVELS = [1, 5, 10, 15, 20, 30, 45, 60, 80];
-
-/** Escolhe por slot o item de maior "pontuação" que a vocação pode usar neste nível. */
-function bestGear(voc: VocationId, L: number): Partial<Record<EquipSlot, string>> {
-  // só peças Normais: é o que qualquer um compra na loja
-  const allowed = Object.values(D.items).filter((i) => i.slot && (i.quality ?? 'normal') === 'normal' && (!i.vocations || i.vocations.includes(voc)) && (i.minLevel ?? 1) <= L);
-  const pick = (slot: EquipSlot, score: (i: ItemDef) => number, filter: (i: ItemDef) => boolean = () => true) =>
-    allowed.filter((i) => i.slot === slot && filter(i)).sort((a, b) => score(b) - score(a))[0]?.id;
-  const mage = voc === 'sorcerer' || voc === 'druid';
-  const def = (i: ItemDef) => {
-    const x = i.bonuses ?? {};
-    const main = (mage ? (x.power ?? 0) : (x.attack ?? 0)) * 20 + (x.crit ?? 0) * 15;
-    return (i.armor ?? 0) * 10 + (i.defense ?? 0) * 10 + (x.block ?? 0) * 8 + main + (x.maxHealth ?? 0) + (x.maxMana ?? 0) * (mage ? 3 : 0.2) + (x.speed ?? 0) * 10;
-  };
-  const g: Partial<Record<EquipSlot, string>> = {};
-  if (voc === 'knight') g.mainHand = pick('mainHand', (i) => i.weapon!.attack, (i) => i.weapon?.kind === 'melee' && !i.twoHanded);
-  if (voc === 'paladin') g.mainHand = pick('mainHand', (i) => i.weapon!.attack, (i) => i.weapon?.kind === 'distance' && !!i.twoHanded);
-  if (voc === 'sorcerer' || voc === 'druid') g.mainHand = pick('mainHand', (i) => (i.weapon!.damage?.[0] ?? 0) + (i.weapon!.damage?.[1] ?? 0), (i) => i.weapon?.kind === 'wand');
-  const twoHanded = !!(g.mainHand && D.items[g.mainHand]!.twoHanded);
-  for (const slot of ['head', 'amulet', 'body', 'legs', 'ring', 'feet'] as EquipSlot[]) g[slot] = pick(slot, def);
-  if (!twoHanded) g.offHand = pick('offHand', def);
-  return g;
-}
-
-function profile(voc: VocationId, L: number): { c: CharacterState; s: DerivedStats; gear: Partial<Record<EquipSlot, string>> } {
-  const c = createCharacter(D, { id: 'x', name: 'Teste', vocation: voc, now: 0, position: { x: 0, y: 0 } });
-  c.level = L;
-  const gear = bestGear(voc, L);
-  c.equipment = {};
-  for (const [slot, id] of Object.entries(gear)) if (id) c.equipment[slot as EquipSlot] = { itemId: id, count: 1 };
-  if (voc === 'paladin') c.inventory[0] = { itemId: 'arrow', count: 100 };
-  return { c, s: computeStats(D, c), gear };
-}
 
 const avg = (r: [number, number]) => (r[0] + r[1]) / 2;
 /** Dano médio de um golpe físico após a armadura média (armadura * 0.75). */
@@ -56,7 +24,7 @@ function autoAttackDps(voc: VocationId, c: CharacterState, s: DerivedStats, m: M
   const v = D.vocations[voc];
   const w = s.weapon;
   if (w.kind === 'wand') {
-    const raw = (avg(w.damage as [number, number]) + s.magicPower * 0.5) * v.damage.magic;
+    const raw = averageWandHit(w.damage as [number, number], s.magicPower, v.damage.magic);
     const res = m.resistances?.[w.element] ?? 1;
     return { dps: (raw * res) / (s.attackIntervalMs / 1000), manaPerSec: (w.manaCost ?? 0) / (s.attackIntervalMs / 1000) };
   }
@@ -74,7 +42,7 @@ function spellAvg(sp: SpellDef, voc: VocationId, c: CharacterState, s: DerivedSt
   const f = sp.formula!;
   const power = f.kind === 'magic' ? s.magicPower : f.kind === 'distance' ? s.skills.distance : s.skills[s.weapon.skill === 'magic' ? 'club' : s.weapon.skill];
   const mod = sp.effect === 'heal' ? v.damage.healing : f.kind === 'magic' ? v.damage.magic : f.kind === 'distance' ? v.damage.distance : v.damage.melee;
-  const r = spellRange(f, { level: c.level, power, weaponAttack: sp.effect === 'heal' ? 0 : s.weapon.attack }, mod);
+  const r = spellRange(f, { level: c.level, power, weaponAttack: sp.effect === 'heal' ? 0 : s.weapon.attack, wandPower: sp.effect === 'heal' ? 0 : wandPowerOf(s) }, mod);
   if (!m) return avg(r);
   const raw = sp.element === 'physical' ? afterArmor(avg(r), m.armor) : avg(r);
   return raw * (m.resistances?.[sp.element] ?? 1);

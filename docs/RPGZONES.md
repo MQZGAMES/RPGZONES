@@ -9,7 +9,7 @@ Versão do Rpgzim sem skills de personagem. O personagem evolui pelo **nível**;
 2. **Atributos do equipamento** (somados por todas as peças vestidas):
    - **Ataque** — dano das armas corpo a corpo e de distância (equivale a skill = 10 + Ataque).
    - **Bloqueio** — defesa do escudo (equivale a Shielding = 10 + Bloqueio).
-   - **Poder mágico** — PM = base da vocação (Sorcerer/Druid 22, Paladin 16, Knight 12) + Poder das peças + nível.
+   - **Poder mágico** — PM = base da vocação (Sorcerer/Druid 14, Paladin 16, Knight 12) + Poder das peças.
    - **Crítico** — chance de golpe/magia de dano ×1,5 (até 30%). Vida, mana e velocidade continuam como bônus.
 3. **Orçamento por nível:** cada peça recebe `máx(5 × nível^0,45; 0,9 × nível)` pontos repartidos pelo papel da peça
    (arma → Ataque e escudo → Bloqueio com peso 1,2; varinha/cajado → Poder com peso 0,7;
@@ -24,7 +24,11 @@ Versão do Rpgzim sem skills de personagem. O personagem evolui pelo **nível**;
 5. **Monstros novos:** uma criatura por zona (20) e um chefe de elite no anel 3 de cada braço (Wyrm da Nevasca,
    Rei Escorpião, Hidra do Pântano, Urso Presa-de-Sangue). As criaturas novas soltam equipamento da própria faixa de
    nível (4% por abate); os chefes, 60%, com chance maior de Raro/Épico. Arte gerada por código (`npm run art`).
-6. Save próprio (banco `rpgzones`, chaves `rpgzones:*`, repositório de nuvem `rpgzones-saves`).
+6. **Forja (v0.2.0):** no ferreiro, uma peça Normal vira Rara com materiais de criaturas da faixa dela e ouro; a Rara vira
+   Épica com mais materiais, mais ouro e outra peça Rara, que é fundida. Nunca falha. Receitas em `src/domain/rules/evolve.ts`.
+7. **Bestiário (v0.2.0):** uma ficha por criatura (fraquezas, drops, abates), no menu do retrato.
+8. **Atalhos (v0.2.0):** duas opções em Menu > Controles: "Grade" (padrão) e "Arco do polegar".
+9. Save próprio (banco `rpgzones`, chaves `rpgzones:*`, repositório de nuvem `rpgzones-saves`).
 
 ## Fases
 
@@ -42,3 +46,7 @@ Versão do Rpgzim sem skills de personagem. O personagem evolui pelo **nível**;
 - `src/domain/rules/stats.ts` — atributos somados, skill derivada, PM e crítico.
 - `src/domain/rules/loot.ts` — `rollLootQuality` (qualidade do drop).
 - `src/data/monsters.zones.ts` — criaturas e chefes novos; `scripts/art/monsters.ts` — sprites deles.
+- `src/domain/rules/evolve.ts`, `src/game/economy/forgeService.ts`, `src/ui/forge/` — forja.
+- `src/domain/rules/bestiary.ts`, `src/ui/bestiary/` — bestiário.
+- `src/ui/hud/arcGeometry.ts`, `src/ui/hud/ThumbArc.tsx` — arco do polegar.
+- `src/game/ai/hero/` — IA dos heróis, um arquivo por assunto; `docs/AI-EVOLUTION.md` registra cada evolução e os números.

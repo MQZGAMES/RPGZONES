@@ -20,7 +20,7 @@ export const VOCATIONS: Readonly<Record<VocationId, VocationDef>> = {
     skillMultipliers: { ...mage, magic: 2.76 },
     magicGrowth: 1.05,
     // RPGZONES: Poder mágico = base + Poder dos equipamentos
-    magicPower: { perLevel: 1, base: 22 },
+    magicPower: { perLevel: 1, base: 14 },
     damage: { melee: 0.6, distance: 0.6, magic: 0.86, healing: 1.05 },
     physicalReduction: 0,
     baseSpeed: 3,
@@ -53,7 +53,7 @@ export const VOCATIONS: Readonly<Record<VocationId, VocationDef>> = {
     skillMultipliers: { ...mage, magic: 1.93 },
     magicGrowth: 1.05,
     // RPGZONES: Poder mágico = base + Poder dos equipamentos
-    magicPower: { perLevel: 1, base: 22 },
+    magicPower: { perLevel: 1, base: 14 },
     damage: { melee: 0.6, distance: 0.6, magic: 0.8, healing: 1.3 },
     physicalReduction: 0,
     baseSpeed: 3,
