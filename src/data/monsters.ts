@@ -96,6 +96,7 @@ function build(s: Species): MonsterDef {
   const elemental = s.tier >= 4 && s.attack.element !== 'physical' ? LATE_ELEMENTAL : 1;
   const atk = c.baseAttack * pw.atk * f * elemental * hard.atk;
   const goldAvg = c.baseGold * pw.gold * (s.tier >= 4 ? STEP_LATE : STEP)[s.step] * (s.elite ? 4 : 1) * hard.reward;
+  const gold = goldAvg * (c.goldRate ?? 1);
   return {
     id: s.id,
     name: s.name,
@@ -114,11 +115,13 @@ function build(s: Species): MonsterDef {
     leashRadius: s.leash * c.leashMultiplier,
     wanderRadius: s.wanderRadius,
     behavior: s.behavior,
-    loot: s.loot,
+    loot: s.loot.map((l) =>
+      l.itemId.startsWith('potion_') ? { ...l, chance: Math.min(0.5, l.chance * (c.potionRate ?? 1)) } : l,
+    ),
     gold: {
       chance: s.elite ? 1 : 0.8,
-      min: Math.max(1, Math.round(goldAvg * 0.5)),
-      max: Math.max(2, Math.round(goldAvg * 1.5)),
+      min: Math.max(1, Math.round(gold * 0.5)),
+      max: Math.max(2, Math.round(gold * 1.5)),
     },
     respawnMs: s.respawnMs,
     shadow: s.shadow,
