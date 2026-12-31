@@ -1,5 +1,5 @@
 // Scorecard of the hero AI: bundles tests/scorecard/run.ts and runs one process per level × seed, a few at a time.
-//   node scripts/scorecard.mjs --levels 1,20,45,80 --seeds 11,23 --minutes 30 --save baseline [--compare other] [--jobs 6] [--heroes 24] [--solo 2]
+//   node scripts/scorecard.mjs --levels 1,20,45,80 --seeds 11,23 --minutes 30 --save baseline [--compare other] [--jobs 6] [--heroes 24] [--solo 2 [--only knight,paladin]]
 // The summary is printed and, with --save, written to .scorecards/<name>.json (ignored by git).
 import { build } from 'esbuild';
 import { spawn } from 'node:child_process';
@@ -26,7 +26,7 @@ const run = ({ level, seed }) =>
   new Promise((done, fail) => {
     const out = `${dir}/part-${id}-${level}-${seed}.json`;
     const p = spawn(process.execPath, [...(arg('prof') ? ['--cpu-prof', `--cpu-prof-dir=${dir}/prof`] : []), bundle], {
-      env: { ...process.env, SC_LEVEL: String(level), SC_SEED: String(seed), SC_MINUTES: String(minutes), SC_HEROES: arg('heroes', ''), SC_SOLO: arg('solo', ''), SC_GOLD: arg('gold', ''), SC_WARM: arg('warm', ''), SC_OUT: out },
+      env: { ...process.env, SC_LEVEL: String(level), SC_SEED: String(seed), SC_MINUTES: String(minutes), SC_HEROES: arg('heroes', ''), SC_SOLO: arg('solo', ''), SC_ONLY: arg('only', ''), SC_GOLD: arg('gold', ''), SC_WARM: arg('warm', ''), SC_OUT: out },
       stdio: ['ignore', 'ignore', 'inherit'],
     });
     p.on('exit', (code) => {

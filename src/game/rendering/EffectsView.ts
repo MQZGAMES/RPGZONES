@@ -426,7 +426,7 @@ export class EffectsView {
 
   private bubbles = new Map<
     string,
-    { box: Phaser.GameObjects.Container; until: number; halfWidth: number }
+    { box: Phaser.GameObjects.Container; until: number; halfWidth: number; height: number }
   >();
   /** Balão de fala acima da cabeça (some sozinho). */
   private speech(entityId: string, text: string): void {
@@ -434,6 +434,7 @@ export class EffectsView {
     const v = this.vis(entityId);
     if (!v) return;
     this.bubbles.get(entityId)?.box.destroy();
+    this.bubbles.delete(entityId); // (volta para o fim da fila: a fala mais nova fica junto da cabeça)
     const t = worldText(this.scene, 0, 0, text, {
       size: Math.round(12 * this.textScale),
       color: '#fbf8ef',
@@ -454,6 +455,7 @@ export class EffectsView {
       box,
       until: this.session.sim.now + 2600 + text.length * 45,
       halfWidth: bw / 2 + 5,
+      height: bh + 7,
     });
   }
 
@@ -559,8 +561,9 @@ export class EffectsView {
       a.sprite.setPosition(v.container.x, v.container.y + 2).setDepth(v.container.depth + 1);
       return true;
     });
-    // balões de fala seguem a cabeça de quem fala
-    for (const [id, b] of this.bubbles) {
+    // balões de fala seguem a cabeça de quem fala; o que cairia em cima de outro sobe, como numa pilha de conversa
+    const placed: { left: number; right: number; top: number; bottom: number }[] = [];
+    for (const [id, b] of [...this.bubbles].reverse()) {
       const v = this.vis(id);
       if (now >= b.until || !v) {
         b.box.destroy();
@@ -572,7 +575,14 @@ export class EffectsView {
       const fitted = Phaser.Math.Clamp(v.container.x, cam.x + b.halfWidth, cam.right - b.halfWidth);
       const x = Math.abs(fitted - v.container.x) <= 24 ? fitted : v.container.x;
       // (antes ficava 2 px acima do sprite e cobria o nome)
-      b.box.setPosition(Math.round(x), Math.round(v.container.y + v.labelTop - 1));
+      let y = v.container.y + v.labelTop - 1;
+      const left = x - b.halfWidth;
+      const right = x + b.halfWidth;
+      // (de baixo para cima: subir por causa de um pode encostar no de cima dele)
+      for (const p of placed.sort((a, c) => c.bottom - a.bottom))
+        if (left < p.right && right > p.left && y > p.top && y - b.height < p.bottom) y = p.top - 1;
+      placed.push({ left, right, top: y - b.height, bottom: y });
+      b.box.setPosition(Math.round(x), Math.round(y));
     }
   }
 

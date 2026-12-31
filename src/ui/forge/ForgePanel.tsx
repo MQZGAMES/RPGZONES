@@ -155,9 +155,9 @@ export function ForgePanel() {
   const sac = options.find((o) => sacKey(o.ref) === sacPick) ?? options[0] ?? null;
   const row = (label: string, list: ForgePieceView[]) =>
     list.length > 0 && (
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 max-lg:landscape:flex-col max-lg:landscape:items-stretch max-lg:landscape:gap-0">
         <span className="w-[52px] shrink-0 text-[11px] text-muted">{label}</span>
-        <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto px-[3px] pb-1 pt-[7px]">
+        <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto px-[3px] pb-1 pt-[7px] max-lg:landscape:flex-wrap max-lg:landscape:overflow-visible">
           {list.map((p) => (
             <PieceButton key={refKey(p.ref)} piece={p} active={sel === p} onTap={() => pick(p)} />
           ))}
@@ -166,8 +166,9 @@ export function ForgePanel() {
     );
   return (
     <Panel title={`Forja · ${forge.npcName}`} onClose={() => session.closeForge()} icon="ui_shield" wide scroll={false} fill>
-      <div className="flex min-h-0 flex-1 flex-col gap-2" data-testid="forge-panel">
-        <div className="shrink-0">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 max-lg:landscape:flex-row" data-testid="forge-panel">
+        {/* celular deitado: as peças ficam ao lado, para a receita ter a altura toda */}
+        <div className="shrink-0 max-lg:landscape:w-[186px] max-lg:landscape:overflow-y-auto max-lg:landscape:overscroll-contain">
           {row('Em uso', worn)}
           {row('Mochila', bag)}
         </div>
@@ -176,7 +177,7 @@ export function ForgePanel() {
             Nenhuma peça para evoluir: você não tem equipamento Normal nem Raro. Peças Épicas já estão no máximo.
           </p>
         ) : (
-          <>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain pr-1">
               <div className="frame-tooltip shrink-0">
                 <div className="flex items-center gap-2">
@@ -228,7 +229,7 @@ export function ForgePanel() {
                 {sel.missing ? MISSING_TEXT[sel.missing] : `Evoluir para ${sel.next.quality === 'epic' ? 'Épico' : 'Raro'}`}
               </PixelButton>
             </div>
-          </>
+          </div>
         )}
       </div>
     </Panel>

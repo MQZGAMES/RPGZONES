@@ -685,11 +685,12 @@ nível 8, quase nada no 80). As fórmulas do Knight e do Paladin não mudaram.
 | 8 | 12.450 → 10.877 | 8.354 → 7.602 | 9.934 → 10.434 | 11.204 → 11.726 |
 | 20 | 27.443 → 24.262 | 23.148 → 21.702 | 16.052 → 19.316 | 25.520 → 27.358 |
 | 45 | 86.264 → 78.211 | 81.617 → 74.540 | 48.588 → 77.422 | 50.184 → 61.980 |
-| 80 | 222.531 → 218.655 | 264.519 → 244.342 | 106.244 → 170.766 | 127.249 → 180.005 |
-| 100 | 403.002 → 335.657 | 461.378 → 517.359 | 137.087 → 302.568 | 204.093 → 382.851 |
+| 80 | 222.531 → 189.636 | 264.519 → 277.472 | 106.244 → 167.464 | 127.249 → 209.430 |
+| 100 | 403.002 → 315.270 | 461.378 → 487.058 | 137.087 → 237.798 | 204.093 → 314.001 |
 
-Os níveis 80 e 100 foram medidos com a base 22, antes do último ajuste. As diferenças do Knight e do Paladin são o ruído da medida
-(chegam a 17%): são só 6 heróis por célula.
+A força do Knight e do Paladin não mudou: num mundo só com eles (`--only knight,paladin`, níveis 20/45/80, 3 sementes), a versão
+anterior e a atual terminam idênticas nas 9 rodadas. O que varia aqui (Knight 8 a 22% menor) vem de dividir o mapa com magos que
+matam mais, somado ao ruído de 6 heróis por célula. No nível 100 o Sorcerer sozinho ainda fica atrás dos outros.
 
 **Mundo com 24 heróis e grupos**, XP por hora, v0.1.0 → v0.2.0 (sementes 11/23, 12 min; soma o equilíbrio, a IA e a forja):
 

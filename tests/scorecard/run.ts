@@ -45,8 +45,11 @@ function normalGear(voc: VocationId, level: number): Partial<Record<EquipSlot, s
   // SC_SOLO=n: n heroes per vocation, never in a group and all with the same temperament (compares vocations, not people)
   const solo = Number(process.env.SC_SOLO || 0);
   const taken: Record<string, number> = {};
+  // SC_ONLY=knight,paladin: the other vocations stay out of the world (they compete for the same creatures)
+  const only = (process.env.SC_ONLY || '').split(',').filter(Boolean);
   const defs = solo
     ? Object.values(GAME_DATA.heroes)
+        .filter((d) => !only.length || only.includes(d.vocation))
         .filter((d) => (taken[d.vocation] = (taken[d.vocation] ?? 0) + 1) <= solo)
         .map((d) => ({ ...d, temperament: { bravery: 0.6, greed: 0.5, discipline: 0.6, sociability: 0, caution: 0.5 } }))
     : Object.values(GAME_DATA.heroes).slice(0, limit);

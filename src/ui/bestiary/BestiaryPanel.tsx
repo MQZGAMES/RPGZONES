@@ -260,7 +260,7 @@ export function BestiaryPanel({ onClose }: { onClose: () => void }) {
                 </TapButton>
               ))}
               <span className="ml-auto self-center whitespace-nowrap text-[11px] text-muted">
-                {seen}/{ALL.length} vencidas
+                {seen}/{ALL.length}<span className="max-lg:landscape:hidden"> vencidas</span>
               </span>
             </div>
           )}
