@@ -19,6 +19,8 @@ export type TownStep =
 
 export interface HeroBrainState {
   mode: HeroMode;
+  /** Regra que decidiu o último passo (ver RULES em brain.ts): diagnóstico e placar. */
+  rule?: string;
   nextThinkAt: number;
   modeUntil: number;
   /** Monstro que está caçando agora. */
