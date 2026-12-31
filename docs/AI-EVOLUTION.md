@@ -10,6 +10,13 @@ node scripts/scorecard.mjs --levels 1,20,45,80 --seeds 11,23 --minutes 12 --warm
 24 heroes live on their own for 12 minutes after a 3 minute warm-up. `xph` = XP per hour, `trips` = trips to town per hour,
 `townPct` = share of the time spent in town, `lives` / `manas` = full bars carried in potions when they leave town.
 
+## v0.2.1 (2026-12-31): a crowd takes turns to talk
+
+On entering the world the heroes stand in the same temple and all of them talked at once, often with the same line: the
+speech bubbles covered the phone screen. Greetings, comments and "right behind you" now wait for their turn (two voices every
+4 s within earshot) and nobody repeats in small talk a line said nearby in the last 20 s (`voice.ts`). Warnings, calls for help and
+answers to the player still come out right away. Lines in the first 4 s, same start: 24 → 3.
+
 ## v0.2.0 (2026-12-30): hunt more, stay less in town
 
 Problem found in the timeline of each hero (`SC_LOG=1`): with full health and 50 potions in the bag they ran all the way to
