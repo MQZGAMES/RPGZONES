@@ -33,6 +33,7 @@ import {
   cycleTarget,
   cycleActorSelection,
   respawnPlayer,
+  selectedActor,
   setTarget,
   updatePlayerCombat,
   weaponCanReach,
@@ -86,6 +87,8 @@ import {
   loadPk,
   newSocialState,
   passLeadership,
+  PVP_FAIL_MESSAGE,
+  sameParty,
   savePk,
   updateSocial,
   type PartySetting,
@@ -1006,18 +1009,44 @@ export class GameSimulation {
       return false;
     }
     const order: 'attack' | 'town' = kind;
-    const target = kind === 'attack' ? w.human.targetId : null;
+    // o personagem marcado vale como alvo, igual ao botão de ataque e às magias (antes só valia quem você já atacava)
+    const foe = kind === 'attack' ? (selectedActor(w) ?? actorById(w, w.human.targetId)) : null;
+    const target = kind === 'attack' ? (foe?.id ?? w.human.targetId) : null;
     if (kind === 'attack' && !target) {
       w.events.emit('message', {
-        text: 'Selecione um alvo primeiro: os heróis atacam o mesmo alvo que você.',
+        text: 'Marque um alvo primeiro: um personagem ou uma criatura.',
         kind: 'system',
       });
       return false;
     }
-    const done = heroes.filter((h) => orderHero(w, h, order, target)).map((h) => h.character.name);
-    if (!done.length) return false;
-    const what = order === 'attack' ? 'atacando o seu alvo' : 'indo à vila (vender, repor e se curar)';
-    w.events.emit('message', { text: `${done.join(', ')}: ${what}.`, kind: 'system' });
+    if (foe) {
+      const fail = canAttackActor(w, w.human, foe);
+      const why = sameParty(w, w.human.id, foe.id)
+        ? `${foe.character.name} é do seu grupo: o time não ataca os próprios membros.`
+        : fail === 'pz' && !isPz(w.map, foe.x, foe.y)
+          ? null // (só você está na área protegida: o time pode ir)
+          : fail && fail !== 'dead' && PVP_FAIL_MESSAGE[fail];
+      if (why) {
+        w.events.emit('message', { text: why, kind: 'system' });
+        return false;
+      }
+    }
+    const obeyed = heroes.filter((h) => orderHero(w, h, order, target));
+    const names = (list: typeof heroes) => list.map((h) => h.character.name).join(', ');
+    const refused = heroes.filter((h) => !obeyed.includes(h));
+    if (foe && refused.length)
+      w.events.emit('message', {
+        text: `${names(refused)}: não ataca ninguém agora (mortes injustas demais), só se defende.`,
+        kind: 'system',
+      });
+    if (!obeyed.length) return false;
+    const what =
+      order === 'town'
+        ? 'indo à vila (vender, repor e se curar)'
+        : foe
+          ? `atacando ${foe.character.name}`
+          : 'atacando o seu alvo';
+    w.events.emit('message', { text: `${names(obeyed)}: ${what}.`, kind: 'system' });
     return true;
   }
   configureParty(patch: PartySetting): void {

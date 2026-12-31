@@ -2,7 +2,7 @@
 import { chebyshev } from '../../../domain/value-objects/position';
 import { currentTarget, hasLineOfSight, setTarget } from '../../combat/combat';
 import { monstersOn, monstersWithin } from '../../entities/monsterQuery';
-import type { HeroEntity } from '../../entities/types';
+import type { HeroEntity, PlayerEntity } from '../../entities/types';
 import { isMoving } from '../../movement/movement';
 import { allActors, asActor, type World } from '../../simulation/World';
 import {
@@ -20,7 +20,7 @@ import { isPz } from '../../world/GameMap';
 import { hunt } from './hunt';
 import { engagedByMonsters } from './loot';
 import { goTo } from './moves';
-import { startPk } from './pvp';
+import { pacifist, pk, startPk } from './pvp';
 import { fightSpells } from './spells';
 import { hpPct } from './supplies';
 import { planTown } from './town';
@@ -125,6 +125,13 @@ export function orderHero(
         ok = false;
         return;
       }
+      // com 4 mortes injustas ele só revida: não finge que aceitou a ordem de atacar um personagem
+      const refuses = actorById(w, targetId) && pacifist(w, h) && !attackedRecently(w, targetId, h.id, 30000);
+      if (refuses) {
+        ok = false;
+        return;
+      }
+      if (b.warTruce) delete b.warTruce[targetId]; // a ordem vale mais que a trégua que ele tinha feito
       b.order = { kind: 'attack', targetId, until: w.now + 30000 };
       h.path = null;
       b.walkReq = null;
@@ -155,6 +162,27 @@ export function orderHero(
   return ok;
 }
 
+/** Mais longe que isto do alvo, primeiro caminha até ele (a perseguição da luta é curta). */
+const ORDER_CHASE_RANGE = 14;
+
+/** Ordem de atacar um personagem: vai até ele e luta de verdade (magias, reforços, defesa). False = não dá mais. */
+function attackActor(w: World, h: HeroEntity, foe: PlayerEntity): boolean {
+  const b = h.brain;
+  if (foe.dead || isPz(w.map, foe.x, foe.y)) return false;
+  // longe, ou ainda dentro da área protegida: caminha até o alvo
+  if (chebyshev(foe, h) > ORDER_CHASE_RANGE || isPz(w.map, h.x, h.y)) {
+    if (h.targetId) setTarget(w, null);
+    const stale = !h.path?.length || !b.walkReq || chebyshev(b.walkReq, foe) > 6;
+    if (stale && !isMoving(h, w.now)) goTo(w, h, foe.x, foe.y, 30000, 3);
+    return true;
+  }
+  if (canAttackActor(w, h, foe)) return false;
+  if ((b.mode !== 'pk' || b.pkTargetId !== foe.id) && !startPk(w, h, foe.id, 'revenge')) return false;
+  // a ordem ocupa o turno inteiro: sem chamar a rotina de luta aqui, ele só dava o ataque básico, sem nenhuma magia
+  pk(w, h);
+  return b.mode === 'pk'; // (saiu da briga para não morrer: a ordem acabou)
+}
+
 /** Ordem tática ativa. "Atacar": foca o alvo do jogador; "segurar": fica no lugar e só bate no que chega ao alcance. */
 export function orderTick(w: World, h: HeroEntity): boolean {
   const b = h.brain;
@@ -168,10 +196,7 @@ export function orderTick(w: World, h: HeroEntity): boolean {
       return true;
     }
     const a = actorById(w, o.targetId);
-    if (a && !a.dead && !canAttackActor(w, h, a)) {
-      if (b.mode !== 'pk') startPk(w, h, a.id, 'revenge');
-      return b.mode === 'pk';
-    }
+    if (a && attackActor(w, h, a)) return true;
     b.order = null;
     return false;
   }
