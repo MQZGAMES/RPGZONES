@@ -63,8 +63,16 @@ export function heroSay(
   if (w.now - last < cooldownMs || w.now - h.brain.lastSpokeAt < 2500) return false;
   const lines = h.hero.lines[key];
   if (!lines?.length) return false;
-  if (SMALL_TALK.has(key) && !concernsHuman(w, h, vars) && !takeTurn(w, h)) return false;
-  let text = lines[w.rng.int(0, lines.length - 1)]!;
+  const chatter = SMALL_TALK.has(key) && (UNPROMPTED.has(key) || !concernsHuman(w, h, vars));
+  const heard = nearbyTalk(w, h);
+  if (chatter && !hasTurn(w, heard)) return false;
+  // nobody repeats what somebody close by has just said; with nothing new to add, small talk stays quiet
+  const fresh = lines.filter((l) => !heard.some((t) => t.line === l));
+  if (!fresh.length && chatter) return false;
+  const pool = fresh.length ? fresh : lines;
+  const line = pool[w.rng.int(0, pool.length - 1)]!;
+  recentTalk.get(w)!.push({ at: w.now, x: h.x, y: h.y, line, chatter });
+  let text = line;
   for (const [k, v] of Object.entries(vars)) text = text.split(`{${k}}`).join(String(v));
   // cada um escreve do seu jeito (gírias, sem acento, exclamações...), e nunca do mesmo jeito duas vezes
   text = styleLine(text, profileOf(h).style, () => w.rng.next(), LIGHT_LINES.has(key));
@@ -81,24 +89,37 @@ export function heroSay(
 const SMALL_TALK = new Set<HeroLineKey>([
   'hunt', 'town', 'sell', 'buy', 'upgrade', 'forge', 'bank', 'train', 'trainDone', 'skillUp', 'kill', 'idle', 'explore', 'comment',
   'invite', 'inviteAccept', 'inviteDecline', 'goal', 'supplyRun', 'greetPlayer', 'greetHero', 'replyHero', 'lfg', 'tradeBuy', 'tradeSell', 'tired',
+  'followLeader',
 ]);
+/** Small talk nobody asked for: it waits for its turn even when it is about the player (24 heroes start in the same temple). */
+const UNPROMPTED = new Set<HeroLineKey>(['greetPlayer', 'comment', 'followLeader', 'idle']);
 /** Quem está a até tantos tiles ouve; no máximo 2 falas de conversa fiada nesse tempo. */
 const EARSHOT = 9;
 const TURN_MS = 4000;
 const TURN_VOICES = 2;
-const recentTalk = new WeakMap<World, { at: number; x: number; y: number }[]>();
+/** For this long the same line is not said again within earshot. */
+const REPEAT_MS = 20_000;
+interface Talk {
+  at: number;
+  x: number;
+  y: number;
+  line: string;
+  chatter: boolean;
+}
+const recentTalk = new WeakMap<World, Talk[]>();
 
 const concernsHuman = (w: World, h: HeroEntity, vars: Record<string, string | number>): boolean =>
   Object.values(vars).includes(w.human.character.name) || (partyOf(w, h.id)?.members.includes(w.human.id) ?? false);
 
-function takeTurn(w: World, h: HeroEntity): boolean {
-  const recent = (recentTalk.get(w) ?? []).filter((t) => w.now - t.at < TURN_MS);
-  const near = recent.filter((t) => Math.max(Math.abs(t.x - h.x), Math.abs(t.y - h.y)) <= EARSHOT);
-  const free = near.length < TURN_VOICES;
-  if (free) recent.push({ at: w.now, x: h.x, y: h.y });
+/** What was said around the hero in the last seconds (also drops what is too old to matter). */
+function nearbyTalk(w: World, h: HeroEntity): Talk[] {
+  const recent = (recentTalk.get(w) ?? []).filter((t) => w.now - t.at < REPEAT_MS);
   recentTalk.set(w, recent);
-  return free;
+  return recent.filter((t) => Math.max(Math.abs(t.x - h.x), Math.abs(t.y - h.y)) <= EARSHOT);
 }
+
+const hasTurn = (w: World, heard: Talk[]): boolean =>
+  heard.filter((t) => t.chatter && w.now - t.at < TURN_MS).length < TURN_VOICES;
 
 /** Falas de brincadeira (ganham um "kkk"/"haha" de quem escreve assim). */
 const LIGHT_LINES = new Set<HeroLineKey>(['kill', 'death', 'rareLoot', 'pkWin', 'levelUp', 'replyHero']);

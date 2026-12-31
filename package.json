@@ -1,7 +1,7 @@
 {
   "name": "rpgzones",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "RPGZONES - RPG 2D top-down de fantasia medieval, mobile-first, para navegador, com poder vindo do equipamento (Phaser 3 + React + TypeScript, pixel art própria gerada por código)",
   "scripts": {
