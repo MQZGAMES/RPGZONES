@@ -66,15 +66,21 @@ export function getWorldTextZoom(): number {
   return zoom;
 }
 
+/** Tile (px CSS) em que cada tipo de tela tem os textos no tamanho de referência. */
+const BASE_TILE = { desktop: 64, touch: 32 } as const;
+/** Menor escala: com a câmera longe o texto encolhe junto com o personagem, mas continua legível. */
+const MIN_SCALE = 0.7;
+
 /**
- * Escala dos textos do mundo no desktop. O personagem cresce com o zoom (tile de 64 px CSS em 1280×800, 80 px em
- * 1920×1080, 112 px em 2560×1440) e um texto de tamanho fixo ficava miúdo ao lado dele. Base: tile de 64 px = 1.
- * No toque é sempre 1: os tamanhos do celular já são calibrados para a tela pequena.
+ * Escala dos textos do mundo: acompanha o tamanho do personagem na tela. No desktop ele cresce com o zoom (tile de
+ * 64 px CSS em 1280×800, 80 px em 1920×1080, 112 px em 2560×1440). No celular a referência é a câmera normal (tile de
+ * 32 px) e o texto nunca passa dela; com a câmera longe (tile de 24 px) ele diminui na mesma proporção — com tamanho
+ * fixo, os números de dano ficavam enormes ao lado do personagem.
  */
 export function worldTextScale(touch: boolean, z = zoom, d = dpr): number {
-  if (touch) return 1;
   const tileCss = (16 * z) / d;
-  return Math.min(1.75, Math.max(1, tileCss / 64));
+  const k = tileCss / (touch ? BASE_TILE.touch : BASE_TILE.desktop);
+  return Math.min(touch ? 1 : 1.75, Math.max(MIN_SCALE, k));
 }
 
 /** Muda o tamanho (px CSS) de um texto do mundo, mantendo a borda proporcional à fonte. */

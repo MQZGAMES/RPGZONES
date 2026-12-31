@@ -106,7 +106,7 @@ const SKULL_LABEL = { white: 'Caveira branca', yellow: 'Caveira amarela', red: '
 const SKULL_HINT = {
   white:
     'Você atacou alguém sem caveira. Dura o PZ lock (2 min; 5 min se matar) e é renovada se você lutar nos últimos 30 s.',
-  yellow: 'Você atacou uma caveira branca sem ter sido atacado por ela. Dura o PZ lock.',
+  yellow: 'Você atacou alguém com caveira sem ter sido atacado por ele: quem te matar não leva morte injusta. Dura o PZ lock.',
   red: 'Caveira vermelha (3 mortes injustas): dura 24 h. Se morrer, perde TODOS os itens e o ouro.',
 } as const;
 
@@ -559,6 +559,14 @@ export function ActorMenu() {
           label="Controles do grupo"
           onClick={() => session.setPartyPanel(true)}
           testId="actor-party"
+        />
+      )}
+      {!hero.dead && (
+        <MiniAction
+          icon="ui_bag"
+          label={inParty ? `Trocar itens com ${hero.name}` : `Ver a mochila de ${hero.name} e enviar itens`}
+          onClick={() => session.openTrade(hero.id)}
+          testId="actor-trade"
         />
       )}
       {canAttack && (

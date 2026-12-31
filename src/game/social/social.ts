@@ -1,9 +1,9 @@
 // Interação entre personagens-jogadores (humano e heróis): grupo e PK.
 // - Grupo: convite (expira), aceitar/recusar, sair, remover, passar liderança; XP dividida igualmente.
 // - PK (estilo Tibia): só com a permissão de PK do mundo ligada, fora de áreas protegidas e nunca entre membros
-//   do grupo. Atacar quem não tem caveira dá caveira branca; um terceiro que ataca uma caveira branca sem ter sido
-//   atacado por ela fica com caveira amarela (quem revida contra o agressor não ganha nada); 3 mortes injustas em
-//   24 h dão caveira vermelha (24 h). Quem ataca fica com PZ lock (2 min; 5 min se matar) e as caveiras branca e
+//   do grupo. Atacar quem não tem caveira dá caveira branca; quem ataca alguém COM caveira (branca, amarela ou
+//   vermelha) sem ter sido atacado por ele fica com caveira amarela, e quem foi atacado pode revidar e matar sem morte
+//   injusta (quem revida contra o agressor não ganha nada); 3 mortes injustas em 24 h dão caveira vermelha (24 h). Quem ataca fica com PZ lock (2 min; 5 min se matar) e as caveiras branca e
 //   amarela duram exatamente o PZ lock. A morte conta para quem deu o MAIOR dano e também o último golpe.
 import { chebyshev } from '../../domain/value-objects/position';
 import { isPz } from '../world/GameMap';
@@ -780,8 +780,8 @@ function pkNotice(w: World, id: string, text: string, danger: boolean): void {
 /**
  * Registra um ataque entre personagens e aplica as marcas conforme a caveira da vítima:
  * - vítima sem caveira: o atacante vira agressor (caveira branca) — e quem revida contra ele não ganha caveira;
- * - vítima com caveira branca: um terceiro que a ataca sem ter sido atacado por ela fica com caveira amarela;
- * - vítima com caveira vermelha: justo, nada muda.
+ * - vítima com caveira (de qualquer cor): quem a ataca sem ter sido atacado por ela fica com caveira amarela. Matar a
+ *   vítima segue justo, mas ela (ou qualquer um) também pode matar o atacante sem morte injusta.
  * Todo atacante recebe PZ lock de 2 min.
  */
 export function registerAggression(w: World, attackerId: string, victimId: string): void {
@@ -799,16 +799,21 @@ export function registerAggression(w: World, attackerId: string, victimId: strin
   const victim = skullOf(w, victimId)?.kind ?? null;
   if (hasRevenge(w, attackerId, victimId)) {
     // vingança contra quem o matou injustamente: só o PZ lock, sem caveira
-  } else if (victim === 'red') {
-    // atacar um caveira vermelha é justo: nada muda
-  } else if (victim === 'white') {
-    // revidar contra quem te atacou é defesa; já um terceiro que bate numa caveira branca fica amarelo
+  } else if (victim) {
+    // revidar contra quem te atacou é defesa; já quem bate numa caveira sem motivo fica amarelo (antes, bater numa
+    // vermelha não marcava ninguém: a vermelha que se defendia e matava levava morte injusta)
     if (!defending && !skullOf(w, attackerId)) {
       setSkull(w, attackerId, 'yellow');
       pkNotice(
         w,
         attackerId,
-        'Você atacou uma caveira branca sem ser atacado por ela: caveira AMARELA.',
+        `Você atacou ${actorName(w, victimId)}, que tem caveira, sem ter sido atacado: caveira AMARELA. Quem te matar não leva morte injusta.`,
+        false,
+      );
+      pkNotice(
+        w,
+        victimId,
+        `${actorName(w, attackerId)} te atacou sem motivo e ficou com caveira AMARELA: você pode revidar e matar sem morte injusta.`,
         false,
       );
     }

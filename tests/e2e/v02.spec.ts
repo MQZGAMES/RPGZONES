@@ -67,6 +67,29 @@ test('bestiário: procura pelo item, mostra fraqueza e saque, e leva até a cria
   await expect.poll(() => call<boolean>(page, 'idle')).toBe(false);
 });
 
+test('mobile: três tamanhos de grade; menu em fileiras de 4; o quadro de vida abre o personagem', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'só no toque');
+  const slot = async () => (await page.getByTestId('touch-grid').locator('button').first().boundingBox())!.width;
+  expect(await slot()).toBeCloseTo(46, 0);
+  for (const [size, px] of [['medium', 40], ['small', 34], ['large', 46]] as const) {
+    await page.getByTestId('btn-settings').click();
+    await page.getByTestId(`grid-size-${size}`).click();
+    await page.keyboard.press('Escape');
+    await expect.poll(slot).toBeCloseTo(px, 0);
+  }
+  // 8 botões em duas fileiras de 4, sem encostar no quadro de vida nem passar da tela
+  const menu = await page.evaluate(() => {
+    const box = (id: string) => document.querySelector(`[data-testid=${id}]`)!.getBoundingClientRect();
+    const buttons = [...document.querySelectorAll('[data-testid=hud-menu] > button')].map((b) => b.getBoundingClientRect());
+    const rows = new Map<number, number>();
+    for (const b of buttons) rows.set(Math.round(b.top), (rows.get(Math.round(b.top)) ?? 0) + 1);
+    return { rows: [...rows.values()], clear: box('status-panel').right <= box('hud-menu').left, inside: buttons.every((b) => b.right <= innerWidth) };
+  });
+  expect(menu).toEqual({ rows: [4, 4], clear: true, inside: true });
+  await page.getByTestId('status-panel').click();
+  await expect(page.getByRole('dialog', { name: 'Personagem' })).toBeVisible();
+});
+
 test('mobile: atalhos em arco pelo menu; o toque entre os botões não anda; a escolha fica depois de recarregar', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'só no toque');
   await expect(page.getByTestId('touch-grid')).toBeVisible(); // o padrão continua sendo a grade
@@ -98,4 +121,55 @@ test('mobile: atalhos em arco pelo menu; o toque entre os botões não anda; a e
   expect(r.min).toBeGreaterThanOrEqual(44);
   await page.reload();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rpgzones:prefs')!).hotbarLayout)).toBe('arc');
+});
+
+test('troca: fora do grupo só envia; no grupo dá para pegar os itens do outro', async ({ page }) => {
+  await call(page, 'give', { potion_health: 40, sword_steel: 1 }, { level: 20 });
+  await call(page, 'befriendHeroes');
+  const id = await page.evaluate(() => {
+    const d = window.__RPGZIM__ as unknown as { player(): { x: number; y: number }; heroes(): { id: string; x: number; y: number; dead: boolean }[] };
+    const p = d.player();
+    const far = (h: { x: number; y: number }) => Math.hypot(h.x - p.x, h.y - p.y);
+    return d.heroes().filter((h) => !h.dead).sort((a, b) => far(a) - far(b))[0]!.id;
+  });
+  await call(page, 'openActorMenu', id);
+  await page.getByTestId('actor-trade').click();
+  await expect(page.getByTestId('trade-panel')).toBeVisible();
+  const amount = async (itemId: string) =>
+    (await call<{ inventory: { itemId: string; count: number }[] }>(page, 'player')).inventory.reduce((n, s) => n + (s.itemId === itemId ? s.count : 0), 0);
+
+  // fora do grupo: a mochila do outro aparece, mas tocar nela não escolhe nada
+  await page.locator('[data-testid^="trade-theirs-"]').first().click();
+  await expect(page.getByTestId('trade-details')).toBeVisible();
+  await expect(page.getByTestId('trade-confirm')).toBeDisabled();
+  await page.getByTestId('trade-mine').getByRole('button', { name: /Espada de Aço/ }).click();
+  await page.getByTestId('trade-confirm').click();
+  await expect.poll(() => amount('sword_steel')).toBe(0);
+
+  // no grupo: escolhe o item dele e recebe
+  await page.getByTestId('trade-invite').click();
+  await expect(page.getByTestId('trade-invite')).toBeHidden();
+  const before = await amount('potion_health');
+  await page.getByTestId('trade-theirs').getByRole('button', { name: /Espada de Aço/ }).click();
+  await page.getByTestId('trade-confirm').click();
+  await expect.poll(() => amount('sword_steel')).toBe(1);
+  expect(await amount('potion_health')).toBe(before);
+});
+
+test('bestiário: item mostra onde conseguir e como melhorar; material leva até a criatura', async ({ page }) => {
+  await call(page, 'give', {}, { level: 24 });
+  await page.getByTestId('btn-bestiary').click();
+  await page.getByTestId('bestiary-tab-gear').click();
+  await page.getByTestId('guide-search').fill('espada rúnica');
+  await page.getByTestId('guide-sword_runic').click();
+  await expect(page.getByTestId('guide-where')).toBeVisible();
+  await page.getByTestId('guide-quality-rare').click();
+  await expect(page.getByTestId('guide-item-sword_runic_rare')).toBeVisible();
+  // do item para o material, e do material para quem larga
+  await page.getByTestId('guide-improve').getByRole('button').first().click();
+  const go = page.locator('[data-testid^="guide-go-"]').first();
+  await expect(go).toBeVisible();
+  await go.click();
+  await expect(page.getByTestId('bestiary-panel')).toBeHidden();
+  await expect.poll(() => call<boolean>(page, 'idle')).toBe(false);
 });

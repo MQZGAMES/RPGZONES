@@ -174,8 +174,10 @@ export function lureTick(w: World, h: HeroEntity, party: NonNullable<ReturnType<
     if (mates.length) {
       const cx = Math.round(mates.reduce((s, m) => s + m.x, 0) / mates.length);
       const cy = Math.round(mates.reduce((s, m) => s + m.y, 0) / mates.length);
-      keepHaste(w, h);
-      if (chebyshev({ x: cx, y: cy }, h) > 1) goTo(w, h, cx, cy, 20000, 1);
+      if (chebyshev({ x: cx, y: cy }, h) > 1) {
+        keepHaste(w, h);
+        goTo(w, h, cx, cy, 20000, 1);
+      }
     }
     return true;
   }

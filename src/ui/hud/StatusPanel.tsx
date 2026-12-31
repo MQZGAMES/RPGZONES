@@ -1,7 +1,11 @@
-import { useSnap } from '../../integration/game-ui-bridge/hooks';
+import { useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
 import { Bar, ItemIcon, SpriteFrame } from '../common/primitives';
+import { useTap } from '../common/useTap';
 
+/** Vida, mana, nível e experiência. Tocar no quadro abre o painel do personagem. */
 export function StatusPanel() {
+  const session = useSession();
+  const tap = useTap(() => session.setPanel('character'));
   const p = useSnap((s) => ({
     name: s.player.name,
     level: s.player.level,
@@ -17,10 +21,16 @@ export function StatusPanel() {
     skull: s.pk.skull,
   }));
   return (
-    <div className="frame-dark pointer-events-none flex w-[min(196px,calc(100vw-200px))] items-center gap-[6px] !border-[9px] sm:w-[250px] sm:!border-[11px]" data-testid="status-panel">
+    <button
+      type="button"
+      {...tap}
+      aria-label={`${p.name}, nível ${p.level}: abrir personagem`}
+      title="Personagem (C)"
+      className="frame-dark pointer-events-auto flex w-[min(196px,calc(100vw-196px))] cursor-pointer items-center gap-[6px] !border-[9px] text-left active:brightness-125 sm:w-[250px] sm:!border-[11px]"
+      data-testid="status-panel"
+    >
       <div className="frame-slot relative flex h-[44px] w-[36px] shrink-0 items-end justify-center overflow-hidden !border-[5px] sm:h-[52px] sm:w-[44px]">
         <SpriteFrame sheet={p.vocation} scale={1.25} className="-mb-[2px]" />
-        <span className="text-outline absolute -top-[2px] left-0 right-0 text-center text-[10px] text-gold-light">{p.level}</span>
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-1 leading-none">
@@ -46,7 +56,7 @@ export function StatusPanel() {
           <span className="w-8 text-right text-[9px] leading-none text-muted">{Math.floor(p.xpPct * 100)}%</span>
         </div>
       </div>
-    </div>
+    </button>
   );
 }
 

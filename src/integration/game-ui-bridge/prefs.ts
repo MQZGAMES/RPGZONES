@@ -5,6 +5,8 @@ import { Store } from './store';
 export type BatteryMode = 'off' | 'auto' | 'on';
 /** Atalhos no celular: a grade 3×3 de sempre ou o arco em volta do polegar. */
 export type HotbarLayout = 'grid' | 'arc';
+/** Tamanho dos botões da grade: o grande é o de sempre. */
+export type GridSize = 'large' | 'medium' | 'small';
 
 export interface Prefs {
   zoomBias: number;
@@ -12,10 +14,11 @@ export interface Prefs {
   showLog: boolean;
   battery: BatteryMode;
   hotbarLayout: HotbarLayout;
+  gridSize: GridSize;
 }
 
 const KEY = 'rpgzones:prefs';
-export const DEFAULT_PREFS: Prefs = { zoomBias: 0, showFps: false, showLog: true, battery: 'off', hotbarLayout: 'grid' };
+export const DEFAULT_PREFS: Prefs = { zoomBias: 0, showFps: false, showLog: true, battery: 'off', hotbarLayout: 'grid', gridSize: 'large' };
 
 /** Aceita só valores conhecidos: um registro antigo, incompleto ou estragado cai no padrão campo a campo. */
 export function parsePrefs(raw: unknown): Prefs {
@@ -27,6 +30,7 @@ export function parsePrefs(raw: unknown): Prefs {
     showLog: bool(r.showLog, DEFAULT_PREFS.showLog),
     battery: r.battery === 'on' || r.battery === 'auto' ? r.battery : 'off',
     hotbarLayout: r.hotbarLayout === 'arc' ? 'arc' : 'grid',
+    gridSize: r.gridSize === 'medium' || r.gridSize === 'small' ? r.gridSize : 'large',
   };
 }
 

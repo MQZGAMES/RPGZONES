@@ -18,6 +18,7 @@ import { dropSources } from '../../domain/rules/bestiary';
 import { isUpgrade, itemAttack, itemDefense } from '../../domain/rules/itemPower';
 import { POTION, remaining } from '../../domain/rules/cooldowns';
 import { isPz, buildingAt, regionAt } from '../../game/world/GameMap';
+import type { VocationId } from '../../domain/value-objects/ids';
 import type { GameSimulation } from '../../game/simulation/GameSimulation';
 import { castCheck, spellCooldownRemaining } from '../../game/abilities/spells';
 import { nearbyInteractables } from '../../game/interaction/interaction';
@@ -46,14 +47,16 @@ import {
 import { allActors } from '../../game/simulation/World';
 import { heroActivity } from '../../game/ai/heroBrain';
 import { personaOf } from '../../game/ai/heroTactics';
-import { SESSION_LABEL } from '../../game/ai/heroSession';
+import { weaponFits } from '../../game/ai/hero/gear';
+import { TRADE_RANGE } from '../../game/social/tradeService';
+import { COMPANY_LABEL, SESSION_LABEL } from '../../game/ai/heroSession';
 import type { HeroEntity } from '../../game/entities/types';
 
-/** Personalidade e o estilo de jogo da sessão (ex.: "Agressivo · focado em upar"). */
+/** Personalidade, estilo e companhia da sessão (ex.: "Agressivo · focado em upar · prefere caçar sozinho"). */
 function personaLabel(h: HeroEntity): string {
-  const style = h.brain.session?.style;
+  const s = h.brain.session;
   const label = personaOf(h.hero.temperament).label;
-  return style ? `${label} · ${SESSION_LABEL[style]}` : label;
+  return s ? `${label} · ${SESSION_LABEL[s.style]} · ${COMPANY_LABEL[s.company]}` : label;
 }
 
 export interface ItemView {
@@ -160,13 +163,26 @@ export interface ForgePieceView {
   missing: 'materials' | 'sacrifice' | 'gold' | null;
 }
 
+export interface TradeView {
+  id: string;
+  name: string;
+  /** Do seu grupo: dá para escolher itens dele também. */
+  inParty: boolean;
+  distance: number;
+  near: boolean;
+  /** Sua mochila; `better` aqui quer dizer "melhor que o que ELE está usando". */
+  mine: (ItemView | null)[];
+  /** Mochila dele; `better` quer dizer "melhor que o que VOCÊ está usando". */
+  theirs: (ItemView | null)[];
+}
+
 export interface UiSnapshot {
   version: number;
   now: number;
   player: {
     id: string;
     name: string;
-    vocation: string;
+    vocation: VocationId;
     vocationName: string;
     vocationColor: string;
     level: number;
@@ -340,6 +356,8 @@ export interface UiSnapshot {
   } | null;
   /** Forja do ferreiro: as peças que podem evoluir (as equipadas primeiro) e o que cada uma pede. */
   forge: { npcName: string; money: number; pieces: ForgePieceView[] } | null;
+  /** Troca de itens aberta com outro personagem. */
+  trade: TradeView | null;
   loot: {
     title: string;
     bags: number;
@@ -692,6 +710,27 @@ function partyView(sim: GameSimulation): UiSnapshot['party'] {
   };
 }
 
+function tradeView(sim: GameSimulation): TradeView | null {
+  const w = sim.world;
+  const h = w.heroes.get(w.ui.trade?.withId ?? '');
+  if (!h) return null;
+  const distance = Math.max(Math.abs(h.x - w.player.x), Math.abs(h.y - w.player.y));
+  return {
+    id: h.id,
+    name: h.character.name,
+    inParty: sameParty(w, w.player.id, h.id),
+    distance,
+    near: distance <= TRADE_RANGE,
+    mine: w.player.character.inventory.map((st) => {
+      if (!st) return null;
+      const def = w.data.items[st.itemId]!;
+      return { ...itemView(sim, st), better: isUpgrade(w.data, h.character, def) && weaponFits(w, h, def) };
+    }),
+    // (cadeado e "vale vender" são da sua mochila: não dizem nada sobre a dele)
+    theirs: h.character.inventory.map((st) => (st ? { ...itemView(sim, st), locked: false, kept: false } : null)),
+  };
+}
+
 export function buildSnapshot(sim: GameSimulation, version: number): UiSnapshot {
   const w = sim.world;
   const p = w.player;
@@ -916,6 +955,7 @@ export function buildSnapshot(sim: GameSimulation, version: number): UiSnapshot 
       : null,
     market: marketNpc ? marketView(sim, marketNpc.def.name) : null,
     forge: forgeNpc ? forgeView(sim, forgeNpc.def.name) : null,
+    trade: tradeView(sim),
     loot: bags.length
       ? {
           title: bags.length === 1 ? `Loot: ${bags[0]!.sourceName}` : `Loot ao redor (${bags.length} sacos)`,

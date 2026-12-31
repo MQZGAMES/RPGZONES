@@ -21,17 +21,58 @@ export type NameKind = 'actor' | 'creature';
 
 /**
  * Tamanho do nome na tela (px CSS). No desktop é o tamanho num tile de 64 px e cresce com o zoom (`worldTextScale`):
- * antes era fixo (16 e 11 px) e ficava miúdo em monitores grandes. No celular é fixo e menor (a tela é pequena).
+ * antes era fixo (16 e 11 px) e ficava miúdo em monitores grandes. No celular é menor (a tela é pequena). Com a câmera
+ * longe o nome encolhe um pouco com o personagem (até `NAME_MIN_SCALE`: abaixo disso não dá para ler).
  */
 const NAME_STYLE: Record<NameKind, { desktop: number; touch: number; weight: number }> = {
   actor: { desktop: 18, touch: 11, weight: 800 },
   creature: { desktop: 15, touch: 9, weight: 700 },
 };
 
+const NAME_MIN_SCALE = 0.85;
+
 /** Tamanho do nome (px CSS) para o tipo de tela e o zoom atual da câmera. */
 export function nameSize(kind: NameKind, touch: boolean, zoom?: number, dpr?: number): number {
   const s = NAME_STYLE[kind];
-  return touch ? s.touch : Math.round(s.desktop * worldTextScale(false, zoom, dpr));
+  const k = Math.max(NAME_MIN_SCALE, worldTextScale(touch, zoom, dpr));
+  return Math.round((touch ? s.touch : s.desktop) * k * 2) / 2;
+}
+
+/** Linhas vazias acima do desenho em cada folha de sprites (chapéu pontudo: 0; careca: 8), medidas uma vez só. */
+const emptyRows = new Map<string, number>();
+
+/**
+ * Quantas linhas transparentes há acima da cabeça nos quadros vivos (o último quadro é o corpo caído). O nome e a barra
+ * se apoiam na cabeça de verdade: pelo topo do quadro, o nome de quem é baixo ficava solto no ar.
+ */
+function emptyTopRows(scene: Phaser.Scene, sheet: string): number {
+  const known = emptyRows.get(sheet);
+  if (known !== undefined) return known;
+  const info = SHEETS.find((s) => s.key === sheet);
+  if (!info || typeof document === 'undefined') return 0;
+  const { frameWidth: w, frameHeight: h, columns } = info;
+  const img = scene.textures.get(sheet).getSourceImage() as HTMLImageElement;
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return 0;
+  ctx.drawImage(img, 0, 0);
+  const { data } = ctx.getImageData(0, 0, img.width, img.height);
+  let top = h;
+  for (let f = 0; f < info.frames - 1; f++) {
+    const x0 = (f % columns) * w;
+    const y0 = Math.floor(f / columns) * h;
+    for (let y = 0; y < top; y++)
+      for (let x = 0; x < w; x++)
+        if (data[((y0 + y) * img.width + x0 + x) * 4 + 3]! > 0) {
+          top = y;
+          break;
+        }
+  }
+  const rows = top === h ? 0 : top;
+  emptyRows.set(sheet, rows);
+  return rows;
 }
 
 export class CreatureView {
@@ -64,20 +105,31 @@ export class CreatureView {
     name?: string,
     labelColor = '#fff09a',
     nameKind: NameKind = 'creature',
+    /** Tem barra de vida (NPCs não têm: o nome fica mais perto da cabeça). */
+    private readonly hasBar = true,
   ) {
     this.shadow = scene.add.image(0, -2, 'objects', `shadow_${shadow}`);
     this.sprite = scene.add.sprite(0, yOffset, sheet, 0).setOrigin(0.5, 1);
     this.container = scene.add.container(0, 0, [this.shadow, this.sprite]);
     this.scene = scene;
+    this.emptyTop = emptyTopRows(scene, sheet);
     if (name) this.setName(name, labelColor, nameKind);
   }
 
   private readonly scene: Phaser.Scene;
+  /** Linhas transparentes acima da cabeça na folha de sprites. */
+  private readonly emptyTop: number;
 
   /** Topo da "cabeça" (pixels do mundo, relativo ao pé): referência para a barra de vida e o nome. */
   private get headTop(): number {
-    // 4 px abaixo do topo do quadro do sprite (metade do 8 original): perto da cabeça, sem ficar distante
-    return -this.sprite.displayHeight + this.yOffset + (this.kind === 'humanoid' ? 4 : 2);
+    // no topo do desenho; pontas finas (chapéu de mago, orelhas) podem entrar até 4 px (humanoide) ou 2 px atrás da barra
+    const rows = Math.max(this.kind === 'humanoid' ? 4 : 2, this.emptyTop);
+    return -this.sprite.displayHeight + this.yOffset + rows * (this.sprite.scaleY || 1);
+  }
+
+  /** Base do nome: acima da barra de vida ou, para quem não tem barra (NPCs), logo acima da cabeça. */
+  private get labelBottom(): number {
+    return this.headTop + (this.hasBar ? -5 : 1);
   }
 
   /** Nome sempre visível acima da barra de vida (na fonte da interface). */
@@ -131,8 +183,7 @@ export class CreatureView {
       this.labelSize = size;
       setWorldTextSize(this.label, size);
     }
-    const barTop = this.headTop - 3; // topo da barra (ver setHealthBar)
-    const bottom = barTop - 2;
+    const bottom = this.labelBottom;
     this.label.setPosition(0, bottom);
     if (!this.badges.length) return;
     // centro dos ícones na altura do meio das maiúsculas: linha de base (fundo − descendente − meia borda) − 0,36 em
@@ -153,8 +204,10 @@ export class CreatureView {
 
   /** Topo do nome (ou da barra de vida, sem nome), relativo ao pé: o balão de fala fica acima dele. */
   get labelTop(): number {
-    const bottom = this.headTop - 5;
-    return this.label?.visible ? bottom - this.label.displayHeight : bottom;
+    const bottom = this.labelBottom;
+    if (!this.label?.visible) return bottom;
+    // (a linha de texto tem um vão acima das letras: descontado, o balão encosta no nome sem cobrir)
+    return bottom - this.label.displayHeight + cssToWorld(this.labelSize * 0.2);
   }
 
   setLabelVisible(v: boolean): void {
@@ -279,7 +332,7 @@ export class EntityViews {
   }
 
   private addNpc(n: NpcEntity): void {
-    const v = new CreatureView(this.scene, n.id, n.def.sprite, 'humanoid', 's', 1, n.def.name, '#fff09a');
+    const v = new CreatureView(this.scene, n.id, n.def.sprite, 'humanoid', 's', 1, n.def.name, '#fff09a', 'creature', false);
     this.npcs.set(n.id, v);
   }
 

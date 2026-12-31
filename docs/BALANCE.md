@@ -311,7 +311,8 @@ Maguim ≈ nível 25–27 · Mano Cura ≈ 17–20 · Distanciado ≈ 12–14 (a
   morte de jogador/NPC humano e itens jogados no chão: quem pegar primeiro leva tudo.
 - **Pegar tudo / loot automático**: primeiro o ouro, depois as pilhas de maior valor de venda (de todos os sacos ao
   alcance); com a mochila cheia, fica no chão o que vale menos.
-- **Tipo de mundo** (Configurações): Sem PvP · PvP (caveiras, PZ lock, morte injusta) · PvP Enforced (todos se atacam
+- **Tipo de mundo** (Configurações): Sem PvP · PvP (caveiras, PZ lock, morte injusta; desde a v0.3.0, quem ataca sem
+  motivo alguém com qualquer caveira fica amarelo e pode ser morto sem injustiça) · PvP Enforced (todos se atacam
   sem caveira nem morte injusta; fica o PZ lock de combate; as perdas da morte continuam). No PvP Enforced, a XP que a
   vítima perde (1 nível, ver morte) vai para quem bateu nela no último minuto, em partes iguais (nov/2026): matar gente
   passa a render XP, mas só o que a vítima perdeu — nenhuma XP é criada.

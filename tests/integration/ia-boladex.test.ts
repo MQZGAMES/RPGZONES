@@ -164,10 +164,11 @@ describe('grupos entre heróis e ajudas automáticas', () => {
     expect(partyOf(w, a.id)).toBeNull(); // o grupo de dois se desfez
   });
 
-  it('os heróis se agrupam e se desfazem sozinhos ao longo do tempo', async () => {
+  it('quem quer companhia se agrupa e se desfaz sozinho ao longo do tempo', async () => {
     const { sim, w, hs } = mk2();
     const { allParties } = await import('../../src/game/social/social');
     let seen = 0;
+    for (const h of hs) h.brain.session = { style: 'social', startedAt: 0, company: 3, until: Infinity };
     for (let s = 0; s < 20 * 60; s++) {
       advance(sim, 1000, 50);
       w.human.character.health = w.human.stats.maxHealth;
@@ -242,5 +243,48 @@ describe('coragem aprendida e preparo', () => {
     c.equipment.mainHand = { itemId: 'bow_royal', count: 1 };
     h.stats = (await import('../../src/domain/rules/stats')).computeStats(GAME_DATA, c);
     expect(heroDpsVs(w, h, mon)).toBeGreaterThan(low);
+  });
+});
+
+describe('tamanho de grupo que cada herói quer', () => {
+  const pair = () => {
+    const sim = makeSim('knight', { seed: 9 });
+    const w = sim.world;
+    const [a, b] = ['boladex', 'maguim'].map((id) => {
+      const hero = GAME_DATA.heroes[id]!;
+      return sim.addHero(
+        hero,
+        createCharacter(GAME_DATA, { id: hero.slotId, name: hero.name, vocation: hero.vocation, now: 0, position: w.map.playerStart }),
+      ) as HeroEntity;
+    }) as [HeroEntity, HeroEntity];
+    return { sim, w, a, b };
+  };
+
+  it('quem quer ficar só recusa outro herói, mas nunca recusa você', async () => {
+    const { sim, w, a, b } = pair();
+    const { invite, partyOf } = await import('../../src/game/social/social');
+    const { answerInviteNow } = await import('../../src/game/ai/hero/group');
+    for (const h of [a, b]) h.brain.session = { style: 'balanced', startedAt: 0, company: 1, until: Infinity };
+    b.brain.affinity = {};
+    invite(w, a.id, b.id);
+    answerInviteNow(w, b);
+    expect(partyOf(w, b.id)).toBeNull();
+    expect(sim.partyInvite(b.id)).toBe(true);
+    expect(partyOf(w, b.id)?.leaderId).toBe(w.human.id);
+    // e não larga o seu grupo por preferir caçar sozinho
+    advance(sim, 60_000, 50);
+    expect(partyOf(w, b.id)?.leaderId).toBe(w.human.id);
+  });
+
+  it('muda de ideia no meio do jogo quando o prazo passa (nunca dentro de um grupo com você)', () => {
+    const { sim, w, a, b } = pair();
+    const old = { style: 'balanced', startedAt: -1, company: 1, until: 0 } as const;
+    a.brain.session = { ...old };
+    b.brain.session = { ...old };
+    sim.partyInvite(b.id);
+    advance(sim, 120_000, 50);
+    expect(a.brain.session.startedAt).toBeGreaterThan(-1);
+    expect(a.brain.session.until).toBeGreaterThan(w.now);
+    expect(b.brain.session.startedAt).toBe(-1);
   });
 });

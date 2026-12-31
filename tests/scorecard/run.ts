@@ -74,7 +74,7 @@ function normalGear(voc: VocationId, level: number): Partial<Record<EquipSlot, s
       name: h.character.name, vocation: h.character.vocation, start: h.character.level, townMs: 0, modeMs: {} as Record<string, number>,
       why: {} as Record<string, number>, trips: 0, leftPots: [] as number[], leftMana: [] as number[], lives: [] as number[], manas: [] as number[], stayMs: [] as number[], inSince: 0,
       potionGold: 0, xp0: h.character.experience, gold0: h.character.gold + h.character.bankGold, inTown: true, mode: '',
-      dryMs: 0, gear: 0, kills: 0, healPots: 0, manaPots: 0, dealt: 0, casts: {} as Record<string, number>, manaPct: 0, ticks: 0, goldIn: 0, goldOut: 0, last: h.character.gold + h.character.bankGold, trace: [] as object[], quarry: {} as Record<string, number>,
+      dryMs: 0, gear: 0, kills: 0, healPots: 0, manaPots: 0, dealt: 0, casts: {} as Record<string, number>, manaPct: 0, ticks: 0, goldIn: 0, goldOut: 0, last: h.character.gold + h.character.bankGold, trace: [] as object[], party: [0, 0, 0, 0], quarry: {} as Record<string, number>,
     };
     h.scope.events.on('itemUsed', (e) => {
       const p = price(e.itemId);
@@ -117,6 +117,7 @@ function normalGear(voc: VocationId, level: number): Partial<Record<EquipSlot, s
       if (solo) h.brain.nextGroupAt = w.now + 1e9;
       const mode = h.dead ? 'dead' : h.brain.mode;
       s.modeMs[mode] = (s.modeMs[mode] ?? 0) + 500;
+      s.party[Math.min(4, partyOf(w, h.id)?.members.length ?? 1) - 1]! += 500;
       if (mode === 'hunt' && h.brain.quarry) s.quarry[h.brain.quarry] = (s.quarry[h.brain.quarry] ?? 0) + 500;
       // money: every rise counts as income and every fall as spending (deposits do not change the sum)
       const purse = h.character.gold + h.character.bankGold;
@@ -178,6 +179,7 @@ function normalGear(voc: VocationId, level: number): Partial<Record<EquipSlot, s
       dealtMin: Math.round(s.dealt / minutes), manaPct: Math.round((s.manaPct / Math.max(1, s.ticks)) * 100), casts: s.casts, trace: s.trace,
       gearPct: Math.round((gearOf(h) / Math.max(1, s.gear) - 1) * 100),
       modes: Object.fromEntries(Object.entries(s.modeMs).map(([k, v]) => [k, Math.round((v / (minutes * 60000)) * 100)])),
+      party: s.party.map((v) => Math.round((v / (minutes * 60000)) * 100)),
       why: s.why, quarry: Object.entries(s.quarry).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k),
     };
   });

@@ -5,7 +5,7 @@ import { isMoving } from '../../movement/movement';
 import type { World } from '../../simulation/World';
 import { isPzLocked, leaveParty, partyOf, sameParty } from '../../social/social';
 import { isPz } from '../../world/GameMap';
-import { humanInParty } from './group';
+import { companyOf, humanInParty } from './group';
 import { startHunt } from './hunt';
 import { engagedByMonsters } from './loot';
 import { goTo, plazaOf, safeSpot } from './moves';
@@ -62,8 +62,8 @@ export function whims(w: World, h: HeroEntity): void {
   ) {
     heroSay(w, h, 'pkWish', { player: human.character.name }, 600000);
   }
-  // caçando sozinho, quem é sociável às vezes chama gente para caçar junto
-  if (b.mode === 'hunt' && !partyOf(w, h.id) && b.quarry && w.rng.chance(t.sociability * 0.15))
+  // caçando sozinho mas querendo companhia, às vezes chama gente para caçar junto
+  if (b.mode === 'hunt' && !partyOf(w, h.id) && companyOf(w, h) >= 2 && b.quarry && w.rng.chance(t.sociability * 0.15))
     heroSay(w, h, 'lfg', { monster: w.data.monsters[b.quarry]?.name ?? 'monstros', area: heroActivity(w, h) }, 12 * 60000);
   // às vezes muda de ideia no meio da caça (outra área com mais monstros)
   if (b.mode === 'hunt' && w.rng.chance(0.08)) {

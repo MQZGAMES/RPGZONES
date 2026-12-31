@@ -5,10 +5,10 @@ import type { GameEventMap } from '../../domain/events/gameEvents';
 import type { TilePos } from '../../domain/value-objects/position';
 import type { GameSession } from '../../integration/game-ui-bridge/GameSession';
 import type { SfxName } from '../audio/AudioService';
-import type { EntityViews } from './EntityViews';
+import type { CreatureView, EntityViews } from './EntityViews';
 import { actorById } from '../social/social';
 import { DEPTH, ySort } from './depth';
-import { worldText, worldTextScale } from './text';
+import { cssToWorld, worldText, worldTextScale } from './text';
 import { damageNumber } from './damageFont';
 import { HURT_COLOR, MANA_COLOR, damageLook, fanSlot, type DamageLook } from './damageStyle';
 
@@ -79,7 +79,7 @@ export class EffectsView {
     on('levelUp', (e) => this.onLevelUp(e.level));
     on('skillUp', () => {
       const h = this.views.headOf(this.session.sim.world.player.id);
-      if (h) this.floatText('SKILL UP!', h.x, h.y - 18, 0x5cbba8, 1100);
+      if (h) this.floatText('SKILL UP!', h.x, this.aboveName(this.views.player), 0x5cbba8, 1100);
       this.session.audio.play('skill');
     });
     on('xpGained', (e) => {
@@ -90,22 +90,21 @@ export class EffectsView {
     on('actorFx', (e) => {
       if (!this.vis(e.entityId)) return;
       const h = this.views.headOf(e.entityId);
-      if (!h) return;
+      const view = this.views.get(e.entityId);
+      if (!h || !view) return;
       const color = e.tone === 'level' ? 0xf8dc6c : e.tone === 'skill' ? 0x5cbba8 : 0xfbf8ef;
       this.floatText(
         e.text,
         h.x,
-        h.y - (e.tone === 'xp' ? -4 : 18),
+        e.tone === 'xp' ? h.y + 4 : this.aboveName(view),
         color,
         e.tone === 'level' ? 1600 : 1000,
         e.tone === 'xp' ? 350 : 0,
       );
       if (e.tone === 'level') {
-        const v = this.views.get(e.entityId);
-        if (v)
-          this.playFx('fx_levelup', v.container.x, v.container.y + 2, v.container.depth + 1, {
-            origin: [0.5, 1],
-          });
+        this.playFx('fx_levelup', view.container.x, view.container.y + 2, view.container.depth + 1, {
+          origin: [0.5, 1],
+        });
       }
     });
     on('actorRespawned', (e) => {
@@ -137,7 +136,7 @@ export class EffectsView {
   }
 
   // ------------------------------------------------------------------ utilidades
-  floatText(text: string, x: number, y: number, color: number, duration = 800, delay = 0, size = 8): void {
+  floatText(text: string, x: number, y: number, color: number, duration = 800, delay = 0, size = 8, rise = 14): void {
     const t = worldText(this.scene, Math.round(x), Math.round(y), text, {
       size: Math.round(size * 1.6 * this.textScale),
       color: `#${color.toString(16).padStart(6, '0')}`,
@@ -146,7 +145,7 @@ export class EffectsView {
     t.setAlpha(delay ? 0 : 1);
     this.scene.tweens.add({
       targets: t,
-      y: y - 14,
+      y: y - rise,
       delay,
       duration,
       ease: 'Cubic.Out',
@@ -246,7 +245,18 @@ export class EffectsView {
     return v && v.container.visible ? v : undefined;
   }
 
-  /** Números e balões crescem com o zoom no desktop, como os nomes (ver worldTextScale). */
+  /** Onde apoiar um texto solto logo acima do nome (a linha de texto tem um vão embaixo das letras: descontado). */
+  private aboveName(v: CreatureView): number {
+    return v.container.y + v.labelTop + cssToWorld(3 * this.textScale);
+  }
+
+  /** Em cima do nome ou, com um balão aberto, logo acima dele (as palavras da magia não cobrem a fala). */
+  private aboveSpeech(v: CreatureView): number {
+    const b = this.bubbles.get(v.id);
+    return b ? v.container.y + v.labelTop - 1 - b.height + cssToWorld(2 * this.textScale) : this.aboveName(v);
+  }
+
+  /** Números e balões acompanham o tamanho do personagem na tela, como os nomes (ver worldTextScale). */
   private get textScale(): number {
     return worldTextScale(!!this.scene.registry.get('touch'));
   }
@@ -357,8 +367,9 @@ export class EffectsView {
     if (!this.onScreen(e.from) && !e.tiles.some((t) => this.onScreen(t))) return;
     const caster = this.vis(e.casterId);
     const color = Phaser.Display.Color.HexStringToColor(spell.vfx.color).color;
+    // palavras mágicas: nascem encostadas no nome de quem lança e sobem só um pouco (antes saíam bem acima dele)
     if (caster)
-      this.floatText(e.words, caster.container.x, caster.container.y - caster.height - 20, color, 1100, 0);
+      this.floatText(e.words, caster.container.x, this.aboveSpeech(caster), color, 1100, 0, 8, 4);
     if (this.audible(e.casterId, e.from)) this.session.audio.play(SPELL_SFX[spell.vfx.sfx] ?? 'energy');
     const from = caster ? { x: caster.container.x, y: caster.container.y - 10 } : tileCenter(e.from);
     const impactAll = (delay: number) => {
@@ -522,8 +533,8 @@ export class EffectsView {
   private onLevelUp(level: number): void {
     const v = this.views.player;
     this.playFx('fx_levelup', v.container.x, v.container.y + 2, v.container.depth + 1, { origin: [0.5, 1] });
-    this.floatText('LEVEL UP!', v.container.x, v.container.y - 34, 0xf8dc6c, 1600, 0, 8);
-    this.floatText(`NIVEL ${level}`, v.container.x, v.container.y - 24, 0xfff6be, 1600, 200);
+    this.floatText('LEVEL UP!', v.container.x, this.aboveName(v) - cssToWorld(13 * this.textScale), 0xf8dc6c, 1600, 0, 8);
+    this.floatText(`NIVEL ${level}`, v.container.x, this.aboveName(v), 0xfff6be, 1600, 200);
     this.session.audio.play('levelup');
   }
 

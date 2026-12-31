@@ -26,9 +26,14 @@ Versão do Rpgzim sem skills de personagem. O personagem evolui pelo **nível**;
    nível (4% por abate); os chefes, 60%, com chance maior de Raro/Épico. Arte gerada por código (`npm run art`).
 6. **Forja (v0.2.0):** no ferreiro, uma peça Normal vira Rara com materiais de criaturas da faixa dela e ouro; a Rara vira
    Épica com mais materiais, mais ouro e outra peça Rara, que é fundida. Nunca falha. Receitas em `src/domain/rules/evolve.ts`.
-7. **Bestiário (v0.2.0):** uma ficha por criatura (fraquezas, drops, abates), no menu do retrato.
-8. **Atalhos (v0.2.0):** duas opções em Menu > Controles: "Grade" (padrão) e "Arco do polegar".
-9. Save próprio (banco `rpgzones`, chaves `rpgzones:*`, repositório de nuvem `rpgzones-saves`).
+7. **Bestiário (v0.2.0, v0.3.0):** três abas. Criaturas (fraquezas, drops, abates), Itens (onde conseguir cada qualidade, quem vende,
+   receita da forja) e Materiais (quem larga, para que serve, o que falta para evoluir o que você usa). Tudo é tocável e
+   leva até a criatura ou a loja. Consultas em `src/domain/rules/itemGuide.ts`.
+8. **Atalhos (v0.2.0, v0.3.0):** duas opções em Menu > Controles: "Grade" (padrão, em três tamanhos: grande, médio e pequeno) e
+   "Arco do polegar".
+9. **Troca (v0.3.0):** ao selecionar um personagem dá para atacar, chamar para o grupo ou trocar. Fora do grupo você vê a mochila
+   dele, mas só envia itens; no grupo, também escolhe os dele. Tudo ou nada (`src/domain/rules/trade.ts`), a até 8 tiles.
+10. Save próprio (banco `rpgzones`, chaves `rpgzones:*`, repositório de nuvem `rpgzones-saves`).
 
 ## Fases
 

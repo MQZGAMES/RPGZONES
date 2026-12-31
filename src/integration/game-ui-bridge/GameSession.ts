@@ -5,14 +5,15 @@ import type { InventorySortKey, SortDir } from '../../domain/rules/inventory';
 import { parseHotbarEntry, type HotbarEntry } from '../../domain/rules/hotbar';
 import type { CharacterState } from '../../domain/entities/character';
 import type { EquipSlot } from '../../domain/entities/definitions';
-import type { GearRef, SacrificeRef } from '../../domain/rules/evolve';
+import { materialOwned, type GearRef, type SacrificeRef } from '../../domain/rules/evolve';
+import type { TradeLine } from '../../domain/rules/trade';
 import { closeNpcWindows } from '../../game/simulation/World';
 import type { GameData } from '../../domain/entities/gameData';
 import { GameSimulation } from '../../game/simulation/GameSimulation';
 import { regionAt, type GameMap } from '../../game/world/GameMap';
 import type { SaveService } from '../../game/persistence/SaveService';
 import type { AudioService } from '../../game/audio/AudioService';
-import { buildSnapshot, catalogOf, type UiSnapshot } from './snapshot';
+import { buildSnapshot, catalogOf, itemView, type ItemView, type UiSnapshot } from './snapshot';
 import { heroSnapshot } from '../../game/ai/heroes';
 import { customHeroDef } from '../../data/heroes';
 import { parseMarket } from '../../domain/rules/market';
@@ -290,8 +291,8 @@ export class GameSession {
       ev.on('marketChanged', () => this.saveMarket()),
       ev.on('partyChanged', () => {
         const has = !!this.sim.world.social.party;
-        // grupo formado pelo menu do personagem: abre os controles (pela lista de online, só avisa)
-        if (has && !this.hadParty && !this.local.get().panel)
+        // grupo formado pelo menu do personagem: abre os controles (pela lista de online ou pela troca, só avisa)
+        if (has && !this.hadParty && !this.local.get().panel && !this.sim.world.human.scope.ui.trade)
           this.local.update({ partyPanel: true, actorMenu: null });
         if (!has) this.local.update({ partyPanel: false });
         this.hadParty = has;
@@ -427,8 +428,29 @@ export class GameSession {
   }
   /** Abre o bestiário na criatura pedida (por cima da janela que estiver aberta: fechar volta para ela). */
   openBestiary(monsterId: string | null = null): void {
-    this.local.update({ panel: 'bestiary', bestiaryId: monsterId });
+    this.local.update({ panel: 'bestiary', bestiaryRef: monsterId ? { kind: 'creature', id: monsterId } : null });
     this.audio.play('ui');
+  }
+  /** Abre o bestiário na página do item: onde conseguir, como melhorar e para que serve. */
+  openItemGuide(itemId: string): void {
+    this.local.update({ panel: 'bestiary', bestiaryRef: { kind: 'item', id: itemId } });
+    this.audio.play('ui');
+  }
+  /** O item como o seu personagem o vê agora (preços, comparação) e quantos ele tem (vestido, na mochila e no banco). */
+  itemInfo(itemId: string): { item: ItemView; owned: number } {
+    const c = this.sim.world.human.character;
+    const worn = Object.values(c.equipment).filter((s) => s?.itemId === itemId).length;
+    return { item: itemView(this.sim, { itemId, count: 1 }), owned: materialOwned(c, itemId) + worn };
+  }
+  /** Vai andando até a criatura (o ponto onde ela surge mais perto de você). */
+  travelToMonster(monsterId: string): boolean {
+    const p = this.monsterPlaces(monsterId)[0];
+    return !!p && this.travelTo(p.x, p.y);
+  }
+  /** Vai andando até o morador da vila (loja, forja). */
+  travelToNpc(npcId: string): boolean {
+    const n = this.sim.world.npcs.get(npcId);
+    return !!n && this.travelTo(n.x, n.y);
   }
   /** Regiões onde a criatura vive, com o ponto de surgimento mais perto de você em cada uma. */
   monsterPlaces(monsterId: string): { region: string; x: number; y: number; distance: number }[] {
@@ -453,8 +475,9 @@ export class GameSession {
       this.local.update({ partyPanel: false, actorMenu: null });
       return true;
     }
-    if (w.ui.dialog || w.ui.shop || w.ui.depot || w.ui.market || w.ui.forge || w.ui.lootId) {
+    if (w.ui.dialog || w.ui.shop || w.ui.depot || w.ui.market || w.ui.forge || w.ui.trade || w.ui.lootId) {
       w.ui.dialog = null;
+      w.ui.trade = null;
       closeNpcWindows(w);
       w.ui.lootId = null;
       this.dirty = true;
@@ -807,6 +830,23 @@ export class GameSession {
   closeDepot(): void {
     this.sim.closeDepot();
     this.dirty = true;
+  }
+  /** Abre a troca de itens com o personagem tocado. */
+  openTrade(id: string): void {
+    const ok = this.sim.openTrade(id);
+    if (ok) this.local.update({ actorMenu: null, partyPanel: false });
+    this.audio.play(ok ? 'ui' : 'error');
+    this.dirty = true;
+  }
+  closeTrade(): void {
+    this.sim.closeTrade();
+    this.dirty = true;
+  }
+  trade(give: readonly TradeLine[], take: readonly TradeLine[]): boolean {
+    const ok = this.sim.trade(give, take);
+    this.audio.play(ok ? 'pickup' : 'error');
+    this.dirty = true;
+    return ok;
   }
   depotDeposit(invIndex: number): boolean {
     const ok = this.sim.depotDeposit(invIndex);

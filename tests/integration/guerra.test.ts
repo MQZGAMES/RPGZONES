@@ -359,6 +359,7 @@ describe('modo guerra: IA', () => {
     put(sim, k, at.x, at.y);
     put(sim, foe, at.x + 4, at.y);
     dummy(foe);
+    foe.brain.nextGroupAt = Infinity; // (sem trégua por grupo: aqui os dois são inimigos)
     advance(sim, 8000);
     expect(attackedRecently(w, k.id, foe.id, 8000)).toBe(false);
     foe.character.health = Math.round(foe.stats.maxHealth * 0.15);

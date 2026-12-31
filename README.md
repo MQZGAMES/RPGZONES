@@ -491,8 +491,9 @@ upgrade), treino com Espada de Treino nos slimes e ajuda ao jogador quando um mo
   escolhido) anda junto dele. A **XP é dividida igualmente** entre os membros vivos a até 20 tiles.
 - **PK estilo Tibia** (botão de caveira liga o ataque entre personagens, fora de áreas protegidas; membros do grupo só no treino):
   - atacar quem **não tem caveira** = **caveira branca** e **PZ lock** de 2 min (não entra em lojas, templo, casas);
-  - quem **revida** contra o agressor não ganha caveira; já um **terceiro** que ataca uma caveira branca sem ter sido
-    atacado por ela fica com **caveira amarela**; atacar caveira vermelha é justo;
+  - quem **revida** contra o agressor não ganha caveira; já quem ataca alguém com **qualquer
+    caveira** (branca, amarela ou vermelha) sem ter sido atacado por ele fica com **caveira amarela**, e quem foi atacado
+    pode revidar e matar **sem morte injusta**;
   - **matar** = PZ lock de 5 min, para quem deu o **maior dano** e também o **último golpe** (nos últimos 60 s). Se uma
     criatura causou mais dano ou deu o golpe final, a morte é da criatura e ninguém pega morte injusta. Matar quem não
     tinha caveira é **morte injusta** (aviso na tela); a 3ª em 24 h dá **caveira vermelha** por **24 h**. Matar caveira

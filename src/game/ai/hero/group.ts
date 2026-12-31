@@ -49,6 +49,23 @@ export function stayWithHuman(w: World, h: HeroEntity): void {
   else if (b.mode === 'town' && !b.townOrdered && !inTown(w, w.human)) setMode(w, h, back);
 }
 
+/** De quantos ele quer o grupo hoje (1 = sozinho). Na guerra de cada um por si todos pensam em bando, como antes. */
+export function companyOf(w: World, h: HeroEntity): number {
+  return atWar(w) ? 4 : (h.brain.session?.company ?? 1);
+}
+
+/** Aceita um grupo deste tamanho? Quem quer companhia tolera um a mais do que pediu; quem quer ficar só, ninguém. */
+function acceptsSize(w: World, h: HeroEntity, size: number): boolean {
+  const want = companyOf(w, h);
+  return size <= 1 || (want > 1 && size <= want + 1);
+}
+
+/** O grupo pode crescer? O líder vai até o tamanho que ele quer, se todos os outros aceitarem mais um. */
+function partyCanGrow(w: World, leader: HeroEntity, members: readonly string[]): boolean {
+  const size = members.length + 1;
+  return size <= companyOf(w, leader) && members.every((id) => { const o = w.heroes.get(id); return !o || acceptsSize(w, o, size); });
+}
+
 /** Quem lidera: o Knight (tanque) e, empatando, o de maior nível. */
 const leaderScore = (x: PlayerEntity): number =>
   x.character.level + (x.character.vocation === 'knight' ? 4 : 0);
@@ -83,14 +100,17 @@ export function heroGroupLife(w: World, h: HeroEntity): void {
     // (não larga o time no meio de uma luta: espera acabar)
     const busy = engagedByMonsters(w, h) || alliesAround(w, h).some((a) => 'brain' in a && engagedByMonsters(w, a as HeroEntity));
     if (w.now > b.groupUntil && !busy) return leaveHeroParty(w, h, 'time', 'vou caçar sozinho um pouco');
+    // mudou de ideia: hoje quer menos gente (ou ninguém) por perto
+    if (!acceptsSize(w, h, party.members.length) && !busy) return leaveHeroParty(w, h, 'time', 'vou caçar sozinho um pouco');
     if (Math.abs(leader.character.level - h.character.level) > 10 && !busy)
       return leaveHeroParty(w, h, 'gap', 'nossos níveis ficaram muito diferentes');
     // (quem foi repor na vila volta para o grupo: só desiste se o líder sumiu de vez no mapa)
     if (leader.id !== h.id && chebyshev(leader, h) > (['town', 'follow', 'retreat', 'recover'].includes(b.mode) ? 160 : 40))
       return leaveHeroParty(w, h, 'gap', 'a gente se afastou demais');
-    // o líder convida mais um enquanto o grupo tem menos de 4
-    if (party.leaderId !== h.id || party.members.length >= 4) return;
+    // o líder convida mais um enquanto todos aceitam mais gente
+    if (party.leaderId !== h.id || !partyCanGrow(w, h, party.members)) return;
   } else if (
+    companyOf(w, h) < 2 || // hoje prefere caçar sozinho
     w.now < b.nextGroupAt ||
     (b.mode !== 'hunt' && b.mode !== 'decide') ||
     (isPzLocked(w, h.id) && !atWar(w))
@@ -100,6 +120,7 @@ export function heroGroupLife(w: World, h: HeroEntity): void {
   else if (!w.rng.chance(0.3 + h.hero.temperament.sociability * 0.3 + (atWar(w) ? 0.1 : 0))) return; // gosta de caçar em grupo (a margem sobe e rende mais)
   if (pendingInviteFor(w, h.id)) return;
   const mine = partyOf(w, h.id);
+  const size = (mine?.members.length ?? 1) + 1;
   // candidatos: heróis livres e por perto; o convite só parte de quem lideraria o grupo
   const picks = [...w.heroes.values()]
     .filter(
@@ -109,6 +130,8 @@ export function heroGroupLife(w: World, h: HeroEntity): void {
         !partyOf(w, o.id) &&
         !pendingInviteFor(w, o.id) &&
         w.now >= o.brain.nextGroupAt &&
+        // (de vez em quando chama quem não quer, e ouve um não)
+        (acceptsSize(w, o, size) || (companyOf(w, o) === 1 && w.rng.chance(0.04))) &&
         o.brain.mode !== 'pk' &&
         o.brain.mode !== 'town' &&
         chebyshev(o, h) <= 25,
@@ -131,7 +154,8 @@ export function heroGroupLife(w: World, h: HeroEntity): void {
       score:
         synergy(h.character.vocation, o.character.vocation) -
         chebyshev(o, h) * 0.02 +
-        affinityOf(h, o.id) * 0.3,
+        affinityOf(h, o.id) * 0.3 +
+        (companyOf(w, o) === companyOf(w, h) ? 0.5 : 0), // quem quer um trio procura quem também quer
     }))
     .sort((x, y) => y.score - x.score);
   const pick = picks[0];
@@ -159,6 +183,7 @@ export function canInviteHuman(w: World, h: HeroEntity): boolean {
   const human = w.human;
   return (
     !human.dead &&
+    companyOf(w, h) >= 2 &&
     w.now >= h.brain.nextInviteAt &&
     chebyshev(human, h) <= 10 &&
     !partyOf(w, human.id) &&
@@ -207,12 +232,16 @@ export function answerInviteNow(w: World, h: HeroEntity): void {
     ? 1
     : hostile
       ? 0
-      : 0.3 + t.sociability * 0.45 + aff * 0.5 - (levelGap > 10 ? 0.3 : 0) + (atWar(w) ? 0.25 : 0);
+      : companyOf(w, h) < 2
+        ? Math.max(0, aff - 0.4) * 0.4 // hoje quer ficar sozinho: só um bom amigo o convence
+        : (atWar(w) ? 0.55 : 0.45) + t.sociability * 0.45 + aff * 0.5 - (levelGap > 10 ? 0.3 : 0);
   if (fromHuman || w.rng.chance(Math.max(0, Math.min(0.97, chance)))) {
     if (fromHuman && hostile) {
       h.brain.grudge = null;
       h.brain.pkTargetId = null;
     }
+    // um amigo o convenceu: passa a querer dupla
+    if (!fromHuman && h.brain.session?.company === 1) h.brain.session.company = 2;
     const wasFree = !partyOf(w, h.id);
     if (acceptInvite(w, h.id, inv.fromId)) return declineInvite(w, h.id);
     changeAffinity(h, inv.fromId, 0.1);
