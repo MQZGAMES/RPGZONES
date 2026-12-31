@@ -5,9 +5,11 @@ import type { InventorySortKey, SortDir } from '../../domain/rules/inventory';
 import { parseHotbarEntry, type HotbarEntry } from '../../domain/rules/hotbar';
 import type { CharacterState } from '../../domain/entities/character';
 import type { EquipSlot } from '../../domain/entities/definitions';
+import type { GearRef, SacrificeRef } from '../../domain/rules/evolve';
+import { closeNpcWindows } from '../../game/simulation/World';
 import type { GameData } from '../../domain/entities/gameData';
 import { GameSimulation } from '../../game/simulation/GameSimulation';
-import type { GameMap } from '../../game/world/GameMap';
+import { regionAt, type GameMap } from '../../game/world/GameMap';
 import type { SaveService } from '../../game/persistence/SaveService';
 import type { AudioService } from '../../game/audio/AudioService';
 import { buildSnapshot, catalogOf, type UiSnapshot } from './snapshot';
@@ -423,6 +425,24 @@ export class GameSession {
     this.sim.setPaused(false);
     this.audio.play('ui');
   }
+  /** Abre o bestiário na criatura pedida (por cima da janela que estiver aberta: fechar volta para ela). */
+  openBestiary(monsterId: string | null = null): void {
+    this.local.update({ panel: 'bestiary', bestiaryId: monsterId });
+    this.audio.play('ui');
+  }
+  /** Regiões onde a criatura vive, com o ponto de surgimento mais perto de você em cada uma. */
+  monsterPlaces(monsterId: string): { region: string; x: number; y: number; distance: number }[] {
+    const w = this.sim.world;
+    const best = new Map<string, { region: string; x: number; y: number; distance: number }>();
+    for (const s of w.map.spawns) {
+      if (s.monsterId !== monsterId) continue;
+      const region = regionAt(w.map, s.x, s.y)?.name ?? 'Terras selvagens';
+      const distance = Math.max(Math.abs(s.x - w.human.x), Math.abs(s.y - w.human.y));
+      const cur = best.get(region);
+      if (!cur || distance < cur.distance) best.set(region, { region, x: s.x, y: s.y, distance });
+    }
+    return [...best.values()].sort((a, b) => a.distance - b.distance);
+  }
   closeOverlays(): boolean {
     const w = this.sim.world;
     if (this.local.get().panel) {
@@ -433,11 +453,9 @@ export class GameSession {
       this.local.update({ partyPanel: false, actorMenu: null });
       return true;
     }
-    if (w.ui.dialog || w.ui.shop || w.ui.depot || w.ui.market || w.ui.lootId) {
+    if (w.ui.dialog || w.ui.shop || w.ui.depot || w.ui.market || w.ui.forge || w.ui.lootId) {
       w.ui.dialog = null;
-      w.ui.shop = null;
-      w.ui.depot = null;
-      w.ui.market = null;
+      closeNpcWindows(w);
       w.ui.lootId = null;
       this.dirty = true;
       return true;
@@ -843,6 +861,16 @@ export class GameSession {
   closeMarket(): void {
     this.sim.closeMarket();
     this.dirty = true;
+  }
+  closeForge(): void {
+    this.sim.closeForge();
+    this.dirty = true;
+  }
+  evolveGear(target: GearRef, sacrifice?: SacrificeRef): boolean {
+    const ok = this.sim.evolveGear(target, sacrifice);
+    this.audio.play(ok ? 'levelup' : 'error');
+    this.dirty = true;
+    return ok;
   }
   depotDepositAll(): void {
     if (this.sim.depotDepositAll()) this.audio.play('pickup');

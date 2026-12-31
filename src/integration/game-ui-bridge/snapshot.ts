@@ -13,6 +13,8 @@ import { HOTBAR_SIZE, parseHotbarEntry } from '../../domain/rules/hotbar';
 import { spellManaCost } from '../../domain/rules/spells';
 import { escrowOf, marketable, quoteBuy, parcelUnits, priceGuide, type MarketOffer, type PriceGuide } from '../../domain/rules/market';
 import { buildCatalog, categoryOf, compareItem, type CatalogItem, type MarketCategoryId, type Comparison } from '../../domain/rules/marketCatalog';
+import { evolveRecipe, materialOwned, sacrificeOptions, type GearRef, type SacrificeRef } from '../../domain/rules/evolve';
+import { dropSources } from '../../domain/rules/bestiary';
 import { isUpgrade, itemAttack, itemDefense } from '../../domain/rules/itemPower';
 import { POTION, remaining } from '../../domain/rules/cooldowns';
 import { isPz, buildingAt, regionAt } from '../../game/world/GameMap';
@@ -144,6 +146,20 @@ export interface MarketLogView {
 
 export type MarketQuoteView = PriceGuide;
 
+export interface ForgePieceView {
+  ref: GearRef;
+  item: ItemView;
+  /** A mesma peça na próxima qualidade. */
+  next: ItemView;
+  gold: number;
+  /** `have` soma a mochila e o banco; `from`: criaturas que largam o material. */
+  materials: { itemId: string; name: string; icon: string; need: number; have: number; from: { id: string; name: string; level: number }[] }[];
+  /** Peça Rara a fundir (só no passo para Épica). */
+  sacrifice: { minLevel: number; options: { ref: SacrificeRef; item: ItemView }[] } | null;
+  /** Falta alguma coisa? Nada = pode evoluir agora. */
+  missing: 'materials' | 'sacrifice' | 'gold' | null;
+}
+
 export interface UiSnapshot {
   version: number;
   now: number;
@@ -167,6 +183,8 @@ export interface UiSnapshot {
     speed: number;
     deaths: number;
     kills: number;
+    /** Criaturas vencidas por espécie (bestiário). */
+    killsBySpecies: Readonly<Record<string, number>>;
     playTimeMs: number;
   };
   stats: {
@@ -320,6 +338,8 @@ export interface UiSnapshot {
     /** Registro das suas compras e vendas (do mais recente ao mais antigo). */
     log: MarketLogView[];
   } | null;
+  /** Forja do ferreiro: as peças que podem evoluir (as equipadas primeiro) e o que cada uma pede. */
+  forge: { npcName: string; money: number; pieces: ForgePieceView[] } | null;
   loot: {
     title: string;
     bags: number;
@@ -436,12 +456,70 @@ export function catalogOf(data: GameData): CatalogItem[] {
   return cat;
 }
 
-/** O que a melhor loja paga pelo item. */
+const NO_KILLS: Readonly<Record<string, number>> = {};
+
+/** O que a melhor loja paga por cada item (fixo para os dados do jogo: montado uma vez só). */
+const npcBuyCache = new WeakMap<GameData, Map<string, { price: number; shop: string }>>();
 function bestNpcBuy(data: GameData, itemId: string): ItemView['npcSell'] {
-  let best: ItemView['npcSell'] = null;
-  for (const shop of Object.values(data.shops))
-    for (const o of shop.buys) if (o.itemId === itemId && (!best || o.price > best.price)) best = { price: o.price, shop: shop.name };
-  return best;
+  let best = npcBuyCache.get(data);
+  if (!best) {
+    best = new Map();
+    for (const shop of Object.values(data.shops))
+      for (const o of shop.buys)
+        if (o.price > (best.get(o.itemId)?.price ?? -1)) best.set(o.itemId, { price: o.price, shop: shop.name });
+    npcBuyCache.set(data, best);
+  }
+  return best.get(itemId) ?? null;
+}
+
+function forgeView(sim: GameSimulation, npcName: string): NonNullable<UiSnapshot['forge']> {
+  const w = sim.world;
+  const c = w.player.character;
+  const money = c.gold + c.bankGold;
+  const refs: { ref: GearRef; st: ItemStack }[] = [];
+  for (const slot of EQUIP_SLOTS) {
+    const st = c.equipment[slot];
+    if (st) refs.push({ ref: { from: 'slot', slot }, st });
+  }
+  c.inventory.forEach((st, index) => st && refs.push({ ref: { from: 'bag', index }, st }));
+  const pieces = refs.flatMap(({ ref, st }): ForgePieceView[] => {
+    const r = evolveRecipe(w.data, st.itemId);
+    if (!r) return [];
+    const materials = r.materials.map((m) => ({
+      itemId: m.itemId,
+      name: w.data.items[m.itemId]!.name,
+      icon: w.data.items[m.itemId]!.icon,
+      need: m.count,
+      have: materialOwned(c, m.itemId),
+      from: dropSources(w.data, m.itemId).map((d) => ({ id: d.id, name: d.name, level: d.level ?? 1 })),
+    }));
+    const options =
+      r.sacrificeLevel === null
+        ? []
+        : sacrificeOptions(w.data, c, r, ref).map((s) => ({
+            ref: s,
+            item: itemView(sim, (s.from === 'bag' ? c.inventory : c.depot)[s.index]!),
+          }));
+    const missing = materials.some((m) => m.have < m.need)
+      ? 'materials'
+      : r.sacrificeLevel !== null && !options.length
+        ? 'sacrifice'
+        : money < r.gold
+          ? 'gold'
+          : null;
+    return [
+      {
+        ref,
+        item: itemView(sim, st),
+        next: itemView(sim, { itemId: r.to, count: 1 }),
+        gold: r.gold,
+        materials,
+        sacrifice: r.sacrificeLevel === null ? null : { minLevel: r.sacrificeLevel, options },
+        missing,
+      },
+    ];
+  });
+  return { npcName, money, pieces };
 }
 
 /** O anúncio de venda mais barato do item no mercado. */
@@ -635,6 +713,7 @@ export function buildSnapshot(sim: GameSimulation, version: number): UiSnapshot 
   const shopNpc = w.ui.shop ? w.npcs.get(w.ui.shop.npcId) : undefined;
   const depotNpc = w.ui.depot ? w.npcs.get(w.ui.depot.npcId) : undefined;
   const marketNpc = w.ui.market ? w.npcs.get(w.ui.market.npcId) : undefined;
+  const forgeNpc = w.ui.forge ? w.npcs.get(w.ui.forge.npcId) : undefined;
   const bags = w.ui.lootId ? nearbyLootBags(w) : [];
   const region = regionAt(w.map, p.x, p.y);
   const building = buildingAt(w.map, p.x, p.y);
@@ -661,6 +740,7 @@ export function buildSnapshot(sim: GameSimulation, version: number): UiSnapshot 
       speed: p.stats.speed,
       deaths: c.stats.deaths,
       kills: c.stats.monstersKilled,
+      killsBySpecies: c.stats.kills ?? NO_KILLS,
       playTimeMs: c.stats.playTimeMs,
     },
     stats: {
@@ -835,6 +915,7 @@ export function buildSnapshot(sim: GameSimulation, version: number): UiSnapshot 
         }
       : null,
     market: marketNpc ? marketView(sim, marketNpc.def.name) : null,
+    forge: forgeNpc ? forgeView(sim, forgeNpc.def.name) : null,
     loot: bags.length
       ? {
           title: bags.length === 1 ? `Loot: ${bags[0]!.sourceName}` : `Loot ao redor (${bags.length} sacos)`,

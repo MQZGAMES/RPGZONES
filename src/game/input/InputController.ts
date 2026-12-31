@@ -126,6 +126,9 @@ export class InputController {
       case 'KeyM':
         s.setPanel('minimap');
         break;
+      case 'KeyJ':
+        s.openBestiary();
+        break;
       case 'KeyO':
         s.setPanel('players');
         break;
