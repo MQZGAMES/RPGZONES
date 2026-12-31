@@ -107,6 +107,7 @@ describe('magias de criação de cada poção', () => {
     sim.update(16);
     h.stats.maxMana = 3000; // mana de sobra: cabe a maior que ele já bebe (a Grande, nível 28)
     h.character.mana = 3000;
+    h.brain.mode = 'follow'; // com o grupo, sem luta: é quando ele cria
     asActor(w, h, () => heroHelpers.conjurePotions(w, h));
     expect(countItem(h.character.inventory, 'potion_mana_supreme')).toBe(1);
   });

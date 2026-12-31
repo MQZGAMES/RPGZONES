@@ -74,7 +74,7 @@ export interface SocialState {
   /** Mortes injustas (vítima sem caveira) de cada personagem: instantes, para a caveira vermelha. */
   unjust: Map<string, number[]>;
   /** Dano recebido por cada personagem (de quem e quanto): decide quem matou (maior dano + último golpe). */
-  damageLog: Map<string, { id: string; amount: number; at: number }[]>;
+  damageLog: Map<string, { id: string; amount: number; at: number; mate?: boolean }[]>;
   /** Último ataque de A em B: chave `${atacante}>${vitima}` -> instante. */
   aggressions: Map<string, number>;
   /** Vingança: `${vitima}>${assassino}` -> até quando a vítima de uma morte injusta pode revidar sem caveira. */
@@ -733,7 +733,7 @@ export function touchCombat(w: World, id: string): void {
 export function recordDamage(w: World, victimId: string, sourceId: string, amount: number): void {
   if (amount < 0) return;
   const list = (w.social.damageLog.get(victimId) ?? []).filter((d) => pkNow(w) - d.at < KILL_CREDIT_MS);
-  list.push({ id: sourceId, amount, at: pkNow(w) });
+  list.push({ id: sourceId, amount, at: pkNow(w), mate: sameParty(w, sourceId, victimId) });
   w.social.damageLog.set(victimId, list);
 }
 
@@ -741,12 +741,13 @@ export function recordDamage(w: World, victimId: string, sourceId: string, amoun
  * Quem matou a vítima, para a regra de PK (como no Tibia): TODO personagem que a feriu nos últimos 60 s — em grupo,
  * cada um que bateu leva a morte, não só quem deu o golpe final ou o maior dano. Só personagens contam: o dano das
  * criaturas é ignorado, então quem mata alguém junto com monstros (ou deixa o monstro dar o golpe final) leva a morte
- * do mesmo jeito. Ordem: do maior dano para o menor.
+ * do mesmo jeito. Colega de grupo nunca leva a morte (o dano do treino ou do duelo não conta, mesmo que uma criatura dê
+ * o golpe final ou que o grupo se desfaça logo depois). Ordem: do maior dano para o menor.
  */
 export function killCredits(w: World, victimId: string): string[] {
   const sums = new Map<string, number>();
   for (const d of w.social.damageLog.get(victimId) ?? []) {
-    if (d.id === victimId || pkNow(w) - d.at >= KILL_CREDIT_MS || !actorById(w, d.id)) continue;
+    if (d.id === victimId || d.mate || sameParty(w, d.id, victimId) || pkNow(w) - d.at >= KILL_CREDIT_MS || !actorById(w, d.id)) continue;
     sums.set(d.id, (sums.get(d.id) ?? 0) + d.amount);
   }
   return [...sums].sort((a, b) => b[1] - a[1]).map(([id]) => id);
@@ -762,12 +763,12 @@ export function hasRevenge(w: World, avengerId: string, killerId: string): boole
 
 /**
  * Caveira de `id` como `viewerId` a vê: a caveira real ou, se o viewer foi morto injustamente por ele há pouco e ele
- * não tem caveira pior, a amarela da vingança (só o viewer a enxerga).
+ * não tem caveira pior, a amarela da vingança (só o viewer a enxerga). Entre colegas de grupo a vingança não aparece.
  */
 export function skullSeenBy(w: World, viewerId: string, id: string): SkullKind | null {
   const s = skullOf(w, id)?.kind ?? null;
   if (s === 'red' || s === 'white') return s;
-  return hasRevenge(w, viewerId, id) ? 'yellow' : s;
+  return hasRevenge(w, viewerId, id) && !sameParty(w, viewerId, id) ? 'yellow' : s;
 }
 
 /** Aviso na tela (e no registro) para o jogador humano sobre PK. */
@@ -787,7 +788,8 @@ function pkNotice(w: World, id: string, text: string, danger: boolean): void {
 export function registerAggression(w: World, attackerId: string, victimId: string): void {
   const defending = attackedRecently(w, victimId, attackerId, PZ_LOCK_ATTACK_MS); // a vítima atacou o atacante antes
   w.social.aggressions.set(`${attackerId}>${victimId}`, pkNow(w));
-  if (isSparring(w, attackerId, victimId)) return; // treino no grupo não dá caveira nem PZ lock
+  // entre membros do mesmo grupo (treino, duelo, magia de área) nunca há caveira nem PZ lock, tenha a vítima caveira ou não
+  if (sameParty(w, attackerId, victimId)) return;
   armPk(w, attackerId); // atacando: o modo PK segue ligado
   lockPz(w, attackerId, PZ_LOCK_ATTACK_MS);
   if (w.social.enforced) {

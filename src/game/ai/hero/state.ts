@@ -127,6 +127,8 @@ export interface HeroBrainState {
   clearSince?: number;
   /** Mago esperando a mana voltar antes de puxar a próxima criatura. */
   manaRest?: boolean;
+  /** Última poção criada com a mana que sobrava (não bebe logo depois para repor essa mana). */
+  brewedAt?: number;
   /** Vida nos últimos segundos (para notar quando ela despenca). */
   hpTrail?: { at: number; hp: number }[];
   /** Fuga: quando traçou o último trecho curto (longe das criaturas) e quando pode tentar de novo a rota longa. */
