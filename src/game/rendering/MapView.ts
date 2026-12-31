@@ -9,6 +9,8 @@ export class MapView {
   private lavaLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   private waterFrame = 0;
   private waterTimer = 0;
+  /** Água e lava em movimento (o modo economia deixa paradas). */
+  animated = true;
 
   constructor(scene: Phaser.Scene, map: GameMap, tileNames: Record<string, number>) {
     const W = map.width;
@@ -71,6 +73,7 @@ export class MapView {
   }
 
   update(deltaMs: number): void {
+    if (!this.animated) return;
     this.waterTimer += deltaMs;
     if (this.waterTimer < 280) return;
     this.waterTimer = 0;

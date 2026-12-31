@@ -4,7 +4,7 @@ import type { GameData } from '../domain/entities/gameData';
 import { createCharacter } from '../domain/rules/character';
 import { SEASON } from '../domain/rules/season';
 import type { SaveService } from '../game/persistence/SaveService';
-import { PLAYER_START } from '../data/maps/world';
+import { PLAYER_START } from '../data/maps/layout';
 
 /**
  * Prepara os saves ao abrir o jogo: quem era de uma temporada anterior recomeça do nível 1 e já é gravado (a lista da

@@ -80,6 +80,15 @@
   [data-testid='game-canvas-host'] canvas {
     image-rendering: pixelated;
   }
+  /* barra de carregamento: listras que andam mostram que o jogo segue trabalhando mesmo numa etapa demorada */
+  .load-bar {
+    background: repeating-linear-gradient(-45deg, #e0b03a 0 10px, #c99527 10px 20px);
+    background-size: 28.28px 100%;
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.28),
+      inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+    animation: load-stripes 0.8s linear infinite;
+  }
   /* molduras 9-slice geradas pelo pipeline de arte (fatia de 8 px exibida em 2x) */
   .frame-dark {
     border: 16px solid transparent;
@@ -106,6 +115,37 @@
     border: 8px solid transparent;
     border-image: url('../assets/generated/ui_slot_parchment.png') 8 fill / 8px / 0 stretch;
     image-rendering: pixelated;
+  }
+  /* atalhos em arco (celular): botão redondo com a cor da magia; a folga invisível em volta também é toque */
+  .btn-arc {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    border-radius: 9999px;
+    border: 3px solid color-mix(in srgb, var(--ring) 72%, #120d18);
+    background: radial-gradient(circle at 50% 35%, rgba(66, 52, 92, 0.94), rgba(22, 15, 32, 0.94) 72%);
+    box-shadow:
+      0 0 0 2px #120d18,
+      0 3px 0 2px rgba(0, 0, 0, 0.4);
+    touch-action: none;
+  }
+  .btn-arc::before {
+    content: '';
+    position: absolute;
+    inset: calc(-3px - var(--slop));
+    border-radius: 9999px;
+  }
+  .btn-arc:active {
+    transform: scale(0.93);
+    filter: brightness(1.35);
+  }
+  .btn-arc-urgent {
+    border-color: #fff0a8;
+    box-shadow:
+      0 0 0 2px #120d18,
+      0 0 12px 4px var(--ring);
   }
   .btn-pixel {
     border: 10px solid transparent;
@@ -230,6 +270,11 @@
   }
 }
 
+/* economia de bateria: animações contínuas da interface param (avisos e barras continuam) */
+.low-power .anim-glow {
+  animation: none;
+}
+
 /* HUD um pouco maior em monitores grandes (o layout base é desenhado para celulares) */
 @media (min-width: 1280px) and (pointer: fine) {
   .hud-scale {
@@ -241,5 +286,11 @@
   .hud-scale {
     zoom: 1.4;
     --hud-zoom: 1.4;
+  }
+}
+
+@keyframes load-stripes {
+  to {
+    background-position-x: 28.28px;
   }
 }

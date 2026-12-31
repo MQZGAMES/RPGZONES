@@ -2,31 +2,32 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { CharacterState } from '../domain/entities/character';
 import type { VocationId } from '../domain/value-objects/ids';
-import { createCharacter } from '../domain/rules/character';
-import { PLAYER_START } from '../data/maps/world';
-import { ServicesProvider, useServices } from './providers/services';
-import { TitleScreen } from './routes/TitleScreen';
-import { CreateCharacter } from './routes/CreateCharacter';
-import { loadRosterFor } from './heroes';
-import { onlinePrefs } from '../integration/game-ui-bridge/GameSession';
+import { importCore, ServicesProvider, useServices } from './providers/services';
+import { TitleScreen, TitleSplash } from './routes/TitleScreen';
+import type * as GameModule from './routes/GameScreen';
+import { importOrReload } from './importOrReload';
+import { onlinePrefs } from '../integration/game-ui-bridge/onlinePrefs';
+import { loading } from './loading';
+import { LoadingScreen } from './LoadingScreen';
 
-// o jogo (com o motor gráfico) fica num arquivo à parte: a tela inicial abre sem esperar por ele
-const importGame = () => import('./routes/GameScreen');
-const GameScreen = lazy(() =>
-  importGame().then(
-    (m) => ({ default: m.GameScreen }),
-    (e: unknown) => {
-      // publicaram uma versão nova com a aba aberta: o arquivo antigo sumiu, então recarrega (uma vez só)
-      const key = 'rpgzones:reloaded';
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, '1');
-        window.location.reload();
-      }
-      throw e;
-    },
-  ),
-);
-const loading = <div className="fixed inset-0 flex items-center justify-center text-gold-light">Carregando…</div>;
+// o jogo (com o motor gráfico) fica em arquivos à parte: a tela inicial abre sem esperar por eles
+let gameModule: Promise<typeof GameModule> | null = null;
+const importGame = () => {
+  gameModule ??= importOrReload(async () => {
+    loading.stage('engine');
+    const engine = import('phaser').then(() => loading.stage('code'));
+    const [m] = await Promise.all([import('./routes/GameScreen'), engine]);
+    loading.stage('code', 1);
+    m.prefetchArt();
+    return m;
+  });
+  // uma falha de rede não fica guardada: a próxima tentativa baixa de novo
+  gameModule.catch(() => (gameModule = null));
+  return gameModule;
+};
+const GameScreen = lazy(() => importGame().then((m) => ({ default: m.GameScreen })));
+const importCreate = () => import('./routes/CreateCharacter');
+const CreateCharacter = lazy(() => importOrReload(importCreate).then((m) => ({ default: m.CreateCharacter })));
 
 type Screen = { kind: 'title' } | { kind: 'create' } | { kind: 'game'; character: CharacterState; heroes: CharacterState[]; offline: CharacterState[] } | { kind: 'error'; message: string };
 
@@ -40,12 +41,16 @@ function Screens() {
   const toTitle = useCallback(() => setScreen({ kind: 'title' }), []);
   // com a tela inicial já visível, adianta o download do jogo para o primeiro toque não esperar
   useEffect(() => {
-    const id = window.setTimeout(() => void importGame().catch(() => undefined), 200);
+    const id = window.setTimeout(() => {
+      void importGame().catch(() => undefined);
+      void importCreate().catch(() => undefined);
+    }, 200);
     return () => window.clearTimeout(id);
   }, []);
 
   const create = async (name: string, vocation: VocationId) => {
     audio.unlock();
+    const { createCharacter, loadRosterFor, PLAYER_START } = await importCore();
     // o ponto de partida é constante: montar o mundo inteiro aqui só para lê-lo atrasava a criação do personagem
     const start = { ...PLAYER_START };
     const c = createCharacter(data, { id: newId(), name, vocation, now: Date.now(), position: start });
@@ -61,6 +66,7 @@ function Screens() {
   const load = async (slotId: string) => {
     audio.unlock();
     try {
+      const { loadRosterFor } = await importCore();
       const c = await saves.load(slotId);
       if (c) {
         const r = await loadRosterFor(saves, data, c.id, onlinePrefs());
@@ -76,10 +82,14 @@ function Screens() {
     case 'title':
       return <TitleScreen onNew={() => setScreen({ kind: 'create' })} onLoad={(id) => void load(id)} />;
     case 'create':
-      return <CreateCharacter onBack={toTitle} onCreate={(n, v) => void create(n, v)} />;
+      return (
+        <Suspense fallback={<TitleSplash />}>
+          <CreateCharacter onBack={toTitle} onCreate={(n, v) => void create(n, v)} />
+        </Suspense>
+      );
     case 'game':
       return (
-        <Suspense fallback={loading}>
+        <Suspense fallback={<LoadingScreen />}>
           <GameScreen key={screen.character.id} character={screen.character} heroes={screen.heroes} offline={screen.offline} onExit={toTitle} />
         </Suspense>
       );
@@ -99,7 +109,7 @@ function Screens() {
 
 export function App() {
   return (
-    <ServicesProvider fallback={loading}>
+    <ServicesProvider fallback={<TitleSplash />}>
       <Screens />
     </ServicesProvider>
   );

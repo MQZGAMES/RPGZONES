@@ -38,13 +38,14 @@ permite escudo, então o Paladin treina Distance e Shielding ao mesmo tempo.
 ## Fórmulas de combate (resumo)
 
 - Golpe físico: máx = `(ataque · (skill + 10) / 20 + nível / 3) · modificador da vocação`, rolado entre 35% e 100%.
-- **Poder mágico (PM)** = `ML · peso + base` da vocação (Sorcerer/Druid 0,55·ML + 22, Paladin 0,76·ML + 12,7,
-  Knight 0,95·ML + 9,35). É o que entra no lugar do ML em todas as fórmulas de magia e varinha.
-- Varinhas/cajados: dano fixo da arma + `0,5 · PM`, vezes o modificador mágico da vocação.
-- Magias de ataque dos magos: `(nível · fator + PM · poder + base) · (1 + dano médio da varinha / 150)` — crescem
+- **Poder mágico (PM)** = base da vocação (Sorcerer/Druid 14, Paladin 16, Knight 12) + Poder das peças vestidas.
+- Varinhas/cajados: `(dano da arma + 0,5 · PM) · (1 + dano médio da varinha / 100)`, vezes o modificador mágico.
+- Magias de ataque dos magos: `(nível · fator + PM · poder + base) · (1 + dano médio da varinha / 60)` — crescem
   com a varinha, como as magias de golpe/flecha crescem com o ataque da arma (`· (1 + ataque / 20)`).
 
 ## Dano por vocação até o nível 100 (out/2026)
+
+> Histórico, do tempo do Magic Level. Os valores atuais estão em "Magos e economia (v0.2.0)", no fim do arquivo.
 
 Ferramenta: `RPGZIM_TOOLS=1 npx vitest run tests/tools/vocation-dps.test.ts` — melhor arma do nível, skills e ML
 pelo tempo de caça (curvas reais de treino) e mana limitada ao que cada vocação gasta por segundo.
@@ -665,3 +666,54 @@ Antes o ML dos magos disparava no começo (≈30 na primeira hora) e empacava (�
   | Saídas do grupo (sem aviso) | 142 (33) | 155 (0) |
 
   A guerra continua matando quase o mesmo, mas fora da cidade; o que mudou foi parar de prender todo mundo nas ruas.
+
+## Magos e economia (v0.2.0, dez/2026)
+
+**Problema.** Do nível 45 em diante os magos rendiam metade dos outros. Espada e arco multiplicam o ataque da arma pelo Ataque
+das outras peças, então crescem quase com o quadrado do equipamento; a varinha entrava só como `1 + dano / 150`. A ferramenta de
+dano ainda estimava o poder pelo Magic Level, que não existe mais, e escondia isso.
+
+**Mudança.** Varinha nas magias `/150 → /60`; golpe básico da varinha passa a ser multiplicado por `1 + dano / 100`; modificador do
+Sorcerer 0,82 → 0,86. Isso adiantava demais os magos no começo, então a base de Poder mágico deles caiu de 22 para 14 (pesa no
+nível 8, quase nada no 80). As fórmulas do Knight e do Paladin não mudaram.
+
+**Caça sozinho**, XP por hora antes → depois (`node scripts/scorecard.mjs --solo 2 --levels 8,20,45,80,100 --seeds 11,23,37
+--minutes 20`; mundo padrão, melhor equipamento Normal do nível, 1.500 de ouro por nível, mesmo temperamento):
+
+| Nível | Knight | Paladin | Sorcerer | Druid |
+|---|---|---|---|---|
+| 8 | 12.450 → 10.877 | 8.354 → 7.602 | 9.934 → 10.434 | 11.204 → 11.726 |
+| 20 | 27.443 → 24.262 | 23.148 → 21.702 | 16.052 → 19.316 | 25.520 → 27.358 |
+| 45 | 86.264 → 78.211 | 81.617 → 74.540 | 48.588 → 77.422 | 50.184 → 61.980 |
+| 80 | 222.531 → 189.636 | 264.519 → 277.472 | 106.244 → 167.464 | 127.249 → 209.430 |
+| 100 | 403.002 → 315.270 | 461.378 → 487.058 | 137.087 → 237.798 | 204.093 → 314.001 |
+
+A força do Knight e do Paladin não mudou: num mundo só com eles (`--only knight,paladin`, níveis 20/45/80, 3 sementes), a versão
+anterior e a atual terminam idênticas nas 9 rodadas. O que varia aqui (Knight 8 a 22% menor) vem de dividir o mapa com magos que
+matam mais, somado ao ruído de 6 heróis por célula. No nível 100 o Sorcerer sozinho ainda fica atrás dos outros.
+
+**Mundo com 24 heróis e grupos**, XP por hora, v0.1.0 → v0.2.0 (sementes 11/23, 12 min; soma o equilíbrio, a IA e a forja):
+
+| Nível | Knight | Paladin | Sorcerer | Druid |
+|---|---|---|---|---|
+| 1 | 4.912 → 7.120 | 3.674 → 5.722 | 4.830 → 6.388 | 4.785 → 6.570 |
+| 20 | 31.099 → 36.803 | 27.286 → 34.630 | 24.309 → 32.568 | 27.366 → 36.183 |
+| 45 | 60.064 → 80.526 | 50.883 → 79.000 | 50.776 → 73.508 | 55.276 → 73.410 |
+| 80 | 207.827 → 241.792 | 201.123 → 209.243 | 137.106 → 199.411 | 192.081 → 239.083 |
+
+**Vida desde o nível 1**, sozinho, nível médio depois de 3 h (4 sementes × 2 heróis), base 22 → 14: Knight 23,9 → 23,9; Paladin
+22,0 → 21,9; Sorcerer 31,3 → 27,0; Druid 35,5 → 32,5. O Druid ainda sobe mais rápido sozinho nas primeiras horas.
+
+**Ouro: não sobra enquanto se sobe de nível.** Vidas de 6 h desde o nível 1 (sementes 11/23/37/41, 2 heróis por vocação, base 22):
+
+| Vocação | Nível | Nível do equipamento | Ganhou | Gastou | Guardado |
+|---|---|---|---|---|---|
+| Knight | 53,9 | 46 | 496 mil | 275 mil | 221 mil |
+| Paladin | 48,3 | 41 | 257 mil | 168 mil | 88 mil |
+| Sorcerer | 66,4 | 57 | 771 mil | 640 mil | 131 mil |
+| Druid | 74,8 | 64 | 1,15 mi | 886 mil | 264 mil |
+
+O conjunto Normal custa ~130 mil no nível 40, ~1,2 milhão no 80 e ~6 milhões no 100, e o equipamento anda 7 a 11 níveis atrás do
+personagem: o que está guardado paga uma ou duas peças da próxima faixa. **Os preços ficaram como estavam.** O gasto novo é a forja
+(evoluir a peça custa 0,85× do valor Normal para Rara e 1,85× para Épica, mais materiais). O risco de sobra é só depois do último
+conjunto, no nível 100: falta um gasto de fim de jogo.

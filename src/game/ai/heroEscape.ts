@@ -3,6 +3,7 @@
 // quem o persegue, sem passar encostado nelas, sem acordar as que estão paradas e, no empate, na direção do abrigo.
 // O herói é mais rápido que as criaturas: alguns trechos assim e elas desistem.
 // Dados puros, sem estado: o cérebro (heroBrain) decide QUANDO fugir; aqui fica só o caminho.
+import { monsterList } from '../entities/monsterQuery';
 import type { TilePos } from '../../domain/value-objects/position';
 import type { HeroEntity, MonsterEntity } from '../entities/types';
 import { canEnter } from '../movement/movement';
@@ -38,7 +39,7 @@ export function escapePath(
   const chasing = new Set(threats);
   // criaturas na área: as que o perseguem pesam pelo alcance do golpe; as paradas, pelo raio em que o notariam
   const near: { m: MonsterEntity; chase: boolean }[] = [];
-  for (const m of w.monsters.values())
+  for (const m of monsterList(w))
     if (m.alive && cheb(m.x, m.y, h.x, h.y) <= RADIUS + 3) near.push({ m, chase: chasing.has(m) });
   for (let i = 0; i < CELLS; i++) {
     const x = ox + (i % SIZE);

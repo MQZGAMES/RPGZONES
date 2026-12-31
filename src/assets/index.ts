@@ -12,8 +12,8 @@ import fxJson from './generated/fx.json';
 import tilesJson from './generated/tiles.json';
 import manifest from './generated/manifest.json';
 
-const sheetUrls = import.meta.glob('./generated/{char,mon}_*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-const uiUrls = import.meta.glob('./generated/ui_*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+// são 100 folhas de ~1 KB: embutidas no arquivo do jogo, poupam 100 idas ao servidor (no celular, segundos)
+const sheetUrls = import.meta.glob('./generated/{char,mon}_*.png', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
 
 export interface SheetInfo {
   key: string;
@@ -36,11 +36,7 @@ export const SHEETS: SheetInfo[] = Object.entries(manifest.sheets).map(([key, s]
   kind: s.kind as SheetInfo['kind'],
 }));
 
-export function uiImage(name: string): string {
-  const url = uiUrls[`./generated/ui_${name}.png`];
-  if (!url) throw new Error(`Imagem de interface inexistente: ${name}`);
-  return url;
-}
+export { uiImage } from './ui';
 
 export const ASSETS = {
   tiles: { url: tilesUrl, names: tilesJson.names as Record<string, number>, columns: tilesJson.columns, size: tilesJson.tileSize },

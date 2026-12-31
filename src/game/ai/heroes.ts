@@ -16,6 +16,11 @@ import { canEnter, placeOccupant } from '../movement/movement';
 import { freeCellNear } from '../movement/walk';
 import { heroOnEvent, newHeroBrain } from './heroBrain';
 
+/** Intervalo entre os primeiros pensamentos de quem entra junto (não divide 300 ms: as fases ficam espalhadas). */
+const FIRST_THOUGHT_MS = 110;
+/** Vez do último que entrou. (Não serve olhar o próximo pensamento dos outros: quem está ausente pode só voltar a pensar daqui a minutos.) */
+const entryQueue = new WeakMap<World, number>();
+
 export const heroEntityId = (heroId: string) => `hero:${heroId}`;
 
 const FORWARD = ['damage', 'heal', 'attack', 'missed', 'spellCast', 'entityDied', 'lootDropped', 'lootChanged', 'buffApplied', 'speech'] as const;
@@ -88,8 +93,11 @@ export function addHero(w: World, hero: HeroDef, character: CharacterState, rest
     brain: newHeroBrain(),
   } satisfies HeroEntity as HeroEntity;
   h.scope.events = heroBus(w, h, w.human.scope.events);
-  // cada herói pensa numa fase própria do ciclo de 300 ms (fixa pelo id): todos no mesmo quadro davam engasgos
-  h.brain.nextThinkAt = w.now + ([...hero.id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % 300);
+  // quem entra espera a vez: o primeiro pensamento (escolher a caça, traçar a rota) é o mais caro, e os 24 juntos
+  // travavam o primeiro segundo do mundo. Um a cada FIRST_THOUGHT_MS; depois a fase de cada um se mantém sozinha
+  const turn = Math.max(w.now, entryQueue.get(w) ?? 0) + FIRST_THOUGHT_MS;
+  entryQueue.set(w, turn);
+  h.brain.nextThinkAt = turn;
   // cada herói nasce num ponto próprio do templo (nunca na frente de quem acabou de entrar no jogo)
   const seed = [...hero.id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
   const pos = character.position;

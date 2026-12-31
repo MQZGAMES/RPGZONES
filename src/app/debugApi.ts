@@ -4,6 +4,7 @@ import type Phaser from 'phaser';
 import type { GameSession } from '../integration/game-ui-bridge/GameSession';
 import { customHeroDef } from '../data/heroes';
 import { createCharacter } from '../domain/rules/character';
+import { addItem } from '../domain/rules/inventory';
 
 export function installDebugApi(session: GameSession, getGame?: () => Phaser.Game): () => void {
   const enabled = import.meta.env.DEV || new URLSearchParams(window.location.search).has('debug');
@@ -27,6 +28,15 @@ export function installDebugApi(session: GameSession, getGame?: () => Phaser.Gam
       return { x: p.x, y: p.y, hp: p.character.health, mana: p.character.mana, level: p.character.level, xp: p.character.experience, gold: p.character.gold, target: p.targetId, dead: p.dead, attack: p.stats.attack, power: p.stats.magicPower, inventory: p.character.inventory.filter(Boolean), equipment: p.character.equipment, vocation: p.character.vocation };
     },
     monsters: () => [...sim.world.monsters.values()].map((m) => ({ id: m.id, type: m.def.id, x: m.x, y: m.y, hp: m.hp, alive: m.alive, state: m.state })),
+    /** Dá itens e ouro ao personagem e põe no nível pedido (para conferir telas e fluxos). */
+    give: (items: Record<string, number>, opts: { level?: number; gold?: number; equip?: string[] } = {}) => {
+      const c = sim.world.human.character;
+      if (opts.level) c.level = opts.level;
+      c.gold += opts.gold ?? 0;
+      for (const id of opts.equip ?? []) c.equipment[sim.world.data.items[id]!.slot!] = { itemId: id, count: 1 };
+      for (const [id, n] of Object.entries(items)) addItem(sim.world.data, c.inventory, id, n);
+      sim.world.human.scope.events.emit('itemsChanged', {});
+    },
     npcs: () => [...sim.world.npcs.values()].map((n) => ({ id: n.id, x: n.x, y: n.y })),
     teleport: (x: number, y: number) => sim.teleportPlayer(x, y),
     /** Teleporta para perto (distância `dist`) do monstro vivo mais próximo do tipo indicado e retorna o id dele. */

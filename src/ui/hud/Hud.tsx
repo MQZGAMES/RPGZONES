@@ -1,5 +1,5 @@
 // Composição do HUD sobre o canvas. Layout próprio para toque (celular) e para desktop.
-import { useLocal, useSession } from '../../integration/game-ui-bridge/hooks';
+import { useLocal, usePrefs, useSession } from '../../integration/game-ui-bridge/hooks';
 import { InventoryPanel } from '../inventory/InventoryPanel';
 import { CharacterPanel } from '../character/CharacterPanel';
 import { SpellBookPanel } from '../spells/SpellBookPanel';
@@ -10,13 +10,16 @@ import { NpcDialog, LootWindow } from '../dialogs/NpcDialog';
 import { ShopPanel } from '../shops/ShopPanel';
 import { DepotPanel } from '../shops/DepotPanel';
 import { MarketPanel } from '../market/MarketPanel';
+import { ForgePanel } from '../forge/ForgePanel';
+import { BestiaryPanel } from '../bestiary/BestiaryPanel';
 import { HelpPanel, SettingsPanel } from '../settings/SettingsPanel';
 import { BuffBar, StatusPanel } from './StatusPanel';
 import { ActorMenu, GoingTo, HudButton as MenuButton, InvitePrompt, PartyPanel, PkBadge, QuickToggles } from './Social';
 import { DesktopActionBar, TouchActions } from './ActionControls';
 import { DeathOverlay, FpsCounter, LevelUpToast, MessageLog, PkToast, RegionBanner } from './Overlays';
 
-export function Hud({ zoomBias, setZoomBias, showFps, setShowFps, showLog, setShowLog }: { zoomBias: number; setZoomBias: (v: number) => void; showFps: boolean; setShowFps: (v: boolean) => void; showLog: boolean; setShowLog: (v: boolean) => void }) {
+export function Hud() {
+  const { showFps, showLog, hotbarLayout } = usePrefs();
   const session = useSession();
   const panel = useLocal((s) => s.panel);
   const touch = useLocal((s) => s.touch);
@@ -32,14 +35,15 @@ export function Hud({ zoomBias, setZoomBias, showFps, setShowFps, showLog, setSh
           <BuffBar />
         </div>
         <div className="flex flex-col items-end gap-1">
-          {/* celular em pé: grade de 4 colunas; telas largas: uma linha só */}
-          <div className="pointer-events-auto grid grid-cols-4 gap-1 sm:flex" data-testid="hud-menu">
+          {/* celular em pé: grade de 3×3 (cheia, perto da borda do polegar); telas largas: uma linha só */}
+          <div className="pointer-events-auto grid grid-cols-3 gap-1 sm:flex" data-testid="hud-menu">
             <MenuButton icon="ui_bag" label="Mochila" hotkey="I" onClick={() => session.setPanel('inventory')} testId="btn-inventory" />
             <MenuButton icon="ui_char" label="Personagem" hotkey="C" onClick={() => session.setPanel('character')} testId="btn-character" />
             <MenuButton icon="ui_book" label="Grimório" hotkey="K" onClick={() => session.setPanel('spells')} testId="btn-spells" />
             <MenuButton icon="ui_gear" label="Menu" hotkey="Esc" onClick={() => session.setPanel('settings')} testId="btn-settings" />
             <MenuButton icon="ui_map" label="Mini mapa" hotkey="M" onClick={() => session.setPanel('minimap')} testId="btn-minimap" />
             <MenuButton icon="ui_players" label="Personagens online" hotkey="O" onClick={() => session.setPanel('players')} testId="btn-players" />
+            <MenuButton icon="item_bear_claw" label="Bestiário" hotkey="J" onClick={() => session.openBestiary()} testId="btn-bestiary" />
             <QuickToggles />
           </div>
         </div>
@@ -54,7 +58,7 @@ export function Hud({ zoomBias, setZoomBias, showFps, setShowFps, showLog, setSh
       {showLog && (
         <div
           className={`absolute left-[max(8px,env(safe-area-inset-left))] ${
-            touch ? 'bottom-[calc(8px+env(safe-area-inset-bottom))] max-w-[calc(100vw-176px)]' : 'bottom-3 max-w-[min(440px,calc(100vw-580px))]'
+            touch ? `bottom-[calc(8px+env(safe-area-inset-bottom))] ${hotbarLayout === 'arc' ? 'max-w-[calc(100vw-222px)]' : 'max-w-[calc(100vw-176px)]'}` : 'bottom-3 max-w-[min(440px,calc(100vw-580px))]'
           }`}
         >
           <MessageLog max={touch ? 5 : 7} />
@@ -70,13 +74,15 @@ export function Hud({ zoomBias, setZoomBias, showFps, setShowFps, showLog, setSh
       <ShopPanel />
       <DepotPanel />
       <MarketPanel />
+      <ForgePanel />
       {panel === 'inventory' && <InventoryPanel onClose={close} />}
       {panel === 'character' && <CharacterPanel onClose={close} />}
       {panel === 'spells' && <SpellBookPanel onClose={close} />}
       {panel === 'hotbar' && <HotbarPanel onClose={close} />}
       {panel === 'minimap' && <MinimapPanel onClose={close} />}
       {panel === 'players' && <PlayersPanel onClose={close} />}
-      {panel === 'settings' && <SettingsPanel onClose={close} zoomBias={zoomBias} setZoomBias={setZoomBias} showFps={showFps} setShowFps={setShowFps} showLog={showLog} setShowLog={setShowLog} />}
+      {panel === 'bestiary' && <BestiaryPanel onClose={close} />}
+      {panel === 'settings' && <SettingsPanel onClose={close} />}
       {panel === 'help' && <HelpPanel onClose={close} touch={touch} />}
       <PartyPanel />
       <DeathOverlay />

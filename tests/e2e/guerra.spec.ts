@@ -1,6 +1,6 @@
 // Modo guerra nas configurações: ligar as guildas mostra as duas listas (com você numa delas) e liga o PK;
 // desligar o PK pelo botão da tela encerra a guerra.
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   // limpeza numa página do site que não carrega o jogo (ver o beforeEach de game.spec.ts)
@@ -14,6 +14,14 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+/** Opens the menu and waits for the sheet to stop sliding: on a busy machine a click could land 24 px off the button. */
+async function openSettings(page: Page): Promise<void> {
+  await page.getByTestId('btn-settings').click();
+  await page
+    .locator('.anim-sheet')
+    .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => undefined));
+}
+
 test('modo guerra: guildas nas configurações', async ({ page }, info) => {
   await page.goto('/?debug');
   await page.getByRole('button', { name: 'Novo personagem' }).click();
@@ -25,7 +33,7 @@ test('modo guerra: guildas nas configurações', async ({ page }, info) => {
     null,
     { timeout: 30_000 },
   );
-  await page.getByTestId('btn-settings').click();
+  await openSettings(page);
   await page.getByTestId('war-guilds').click();
   await expect(page.locator('[data-testid="war-guild-lists"] >> text=Guerreiro')).toBeVisible();
   await expect(page.getByText('· sua')).toBeVisible();
@@ -34,7 +42,7 @@ test('modo guerra: guildas nas configurações', async ({ page }, info) => {
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('toggle-pvp')).toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('toggle-pvp').click();
-  await page.getByTestId('btn-settings').click();
+  await openSettings(page);
   await expect(page.getByTestId('war-off')).toBeVisible();
   await expect(page.getByTestId('war-guild-lists')).toHaveCount(0);
 });
@@ -51,13 +59,13 @@ test('modo guerra: a escolha continua valendo depois de fechar e reabrir o menu'
     { timeout: 30_000 },
   );
   for (const mode of ['ffa', 'guilds'] as const) {
-    await page.getByTestId('btn-settings').click();
+    await openSettings(page);
     await page.getByTestId(`war-${mode}`).click();
     await page.waitForTimeout(1500);
     await expect(page.getByTestId(`war-${mode}`)).toHaveClass(/gold/);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(3000);
-    await page.getByTestId('btn-settings').click();
+    await openSettings(page);
     await expect(page.getByTestId(`war-${mode}`)).toHaveClass(/gold/);
     await page.keyboard.press('Escape');
   }
@@ -75,19 +83,19 @@ test('modo guerra: funciona com um personagem já salvo (sair e entrar de novo)'
   await page.getByRole('button', { name: 'Começar aventura' }).click();
   await ready();
   await page.waitForTimeout(3000);
-  await page.getByTestId('btn-settings').click();
+  await openSettings(page);
   await page.getByRole('button', { name: 'Salvar e sair' }).click();
   await page.getByRole('button', { name: /Antigo/ }).first().click();
   await ready();
   await page.waitForTimeout(3000);
   for (const mode of ['ffa', 'guilds'] as const) {
-    await page.getByTestId('btn-settings').click();
+    await openSettings(page);
     await page.getByTestId(`war-${mode}`).click();
     await page.waitForTimeout(1500);
     await expect(page.getByTestId(`war-${mode}`)).toHaveClass(/gold/);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(4000);
-    await page.getByTestId('btn-settings').click();
+    await openSettings(page);
     await expect(page.getByTestId(`war-${mode}`)).toHaveClass(/gold/);
     await page.keyboard.press('Escape');
   }

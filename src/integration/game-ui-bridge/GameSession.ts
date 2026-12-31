@@ -5,9 +5,11 @@ import type { InventorySortKey, SortDir } from '../../domain/rules/inventory';
 import { parseHotbarEntry, type HotbarEntry } from '../../domain/rules/hotbar';
 import type { CharacterState } from '../../domain/entities/character';
 import type { EquipSlot } from '../../domain/entities/definitions';
+import type { GearRef, SacrificeRef } from '../../domain/rules/evolve';
+import { closeNpcWindows } from '../../game/simulation/World';
 import type { GameData } from '../../domain/entities/gameData';
 import { GameSimulation } from '../../game/simulation/GameSimulation';
-import type { GameMap } from '../../game/world/GameMap';
+import { regionAt, type GameMap } from '../../game/world/GameMap';
 import type { SaveService } from '../../game/persistence/SaveService';
 import type { AudioService } from '../../game/audio/AudioService';
 import { buildSnapshot, catalogOf, type UiSnapshot } from './snapshot';
@@ -28,9 +30,13 @@ function heroDefOf(data: GameData, c: CharacterState): HeroDef {
   return Object.values(data.heroes).find((d) => d.slotId === c.id) ?? customHeroDef(c);
 }
 import { canAttackActor, type PartySetting, type WarMode, type WorldPvpMode } from '../../game/social/social';
+import { errorLog, recordError } from '../errorLog';
+import { setOnlinePref } from './onlinePrefs';
 import { createLocalStore, createSnapshotStore, type Panel, type Store, type UiLocalState } from './store';
 
 const PUBLISH_MS = 80;
+/** Com economia de bateria a interface atualiza menos vezes (eventos importantes continuam na hora). */
+const PUBLISH_LOW_POWER_MS = 200;
 /** Save automático (navegador) e, com conta conectada, envio ao GitHub: a cada 1 minuto. */
 const AUTOSAVE_MS = 60000;
 
@@ -51,25 +57,6 @@ export interface SessionOptions {
 
 const AUTO_KEY = 'rpgzones:auto';
 const MARKET_KEY = 'rpgzones:market';
-/** Quem o jogador deixou logado/deslogado (id do personagem -> logado?). Sem registro, todos entram logados. */
-export const ONLINE_KEY = 'rpgzones:online';
-
-/** Preferência de login com IA salva neste aparelho. */
-export function onlinePrefs(): Record<string, boolean> {
-  try {
-    return (JSON.parse(localStorage.getItem(ONLINE_KEY) ?? '{}') as Record<string, boolean>) ?? {};
-  } catch {
-    return {};
-  }
-}
-function setOnlinePref(id: string, on: boolean): void {
-  try {
-    localStorage.setItem(ONLINE_KEY, JSON.stringify({ ...onlinePrefs(), [id]: on }));
-  } catch {
-    // sem armazenamento: vale só nesta partida
-  }
-}
-
 export class GameSession {
   readonly sim: GameSimulation;
   readonly snapshot: Store<UiSnapshot>;
@@ -80,6 +67,7 @@ export class GameSession {
   private version = 0;
   private dirty = true;
   private lastPublish = 0;
+  private publishMs = PUBLISH_MS;
   private msgSeq = 0;
   private disposers: (() => void)[] = [];
   private autosaveTimer: ReturnType<typeof setInterval> | null = null;
@@ -136,6 +124,10 @@ export class GameSession {
     this.local = createLocalStore(opts.touch);
     this.publishOffline();
     this.wireEvents();
+    errorLog.setContext(() => {
+      const p = this.sim.world.player;
+      return `${p.character.vocation} nível ${p.character.level} em ${p.x},${p.y}; vida ${p.character.health}/${p.stats.maxHealth}; ${this.sim.world.heroes.size} heróis; ${this.local.get().fps} fps; painel ${this.local.get().panel ?? 'nenhum'}; toque ${this.local.get().touch ? 'sim' : 'não'}`;
+    });
   }
 
   /** Personagens fora do jogo (o progresso salvo deles). */
@@ -322,9 +314,18 @@ export class GameSession {
   }
 
   /** Chamado pela cena Phaser a cada quadro. */
+  setLowPower(on: boolean): void {
+    this.publishMs = on ? PUBLISH_LOW_POWER_MS : PUBLISH_MS;
+  }
+
   frame(deltaMs: number): void {
     if (this.disposed) return;
-    this.sim.update(deltaMs);
+    // um erro num quadro não pode parar o laço do motor (o jogo congelaria): registra e segue no próximo
+    try {
+      this.sim.update(deltaMs);
+    } catch (e) {
+      recordError('simulação', e);
+    }
     const now = performance.now();
     this.frames++;
     if (now - this.fpsAt >= 1000) {
@@ -332,7 +333,7 @@ export class GameSession {
       this.frames = 0;
       this.fpsAt = now;
     }
-    if (this.dirty || now - this.lastPublish >= PUBLISH_MS) this.publish(now);
+    if (this.dirty || now - this.lastPublish >= this.publishMs) this.publish(now);
   }
 
   publish(now = performance.now()): void {
@@ -413,6 +414,7 @@ export class GameSession {
     this.disposers = [];
     this.sim.events.clear();
     this.audio.setMusic(null);
+    errorLog.setContext(null);
   }
 
   // ------------------------------------------------------------------ comandos da interface
@@ -422,6 +424,24 @@ export class GameSession {
     this.local.update({ panel: next });
     this.sim.setPaused(false);
     this.audio.play('ui');
+  }
+  /** Abre o bestiário na criatura pedida (por cima da janela que estiver aberta: fechar volta para ela). */
+  openBestiary(monsterId: string | null = null): void {
+    this.local.update({ panel: 'bestiary', bestiaryId: monsterId });
+    this.audio.play('ui');
+  }
+  /** Regiões onde a criatura vive, com o ponto de surgimento mais perto de você em cada uma. */
+  monsterPlaces(monsterId: string): { region: string; x: number; y: number; distance: number }[] {
+    const w = this.sim.world;
+    const best = new Map<string, { region: string; x: number; y: number; distance: number }>();
+    for (const s of w.map.spawns) {
+      if (s.monsterId !== monsterId) continue;
+      const region = regionAt(w.map, s.x, s.y)?.name ?? 'Terras selvagens';
+      const distance = Math.max(Math.abs(s.x - w.human.x), Math.abs(s.y - w.human.y));
+      const cur = best.get(region);
+      if (!cur || distance < cur.distance) best.set(region, { region, x: s.x, y: s.y, distance });
+    }
+    return [...best.values()].sort((a, b) => a.distance - b.distance);
   }
   closeOverlays(): boolean {
     const w = this.sim.world;
@@ -433,11 +453,9 @@ export class GameSession {
       this.local.update({ partyPanel: false, actorMenu: null });
       return true;
     }
-    if (w.ui.dialog || w.ui.shop || w.ui.depot || w.ui.market || w.ui.lootId) {
+    if (w.ui.dialog || w.ui.shop || w.ui.depot || w.ui.market || w.ui.forge || w.ui.lootId) {
       w.ui.dialog = null;
-      w.ui.shop = null;
-      w.ui.depot = null;
-      w.ui.market = null;
+      closeNpcWindows(w);
       w.ui.lootId = null;
       this.dirty = true;
       return true;
@@ -843,6 +861,16 @@ export class GameSession {
   closeMarket(): void {
     this.sim.closeMarket();
     this.dirty = true;
+  }
+  closeForge(): void {
+    this.sim.closeForge();
+    this.dirty = true;
+  }
+  evolveGear(target: GearRef, sacrifice?: SacrificeRef): boolean {
+    const ok = this.sim.evolveGear(target, sacrifice);
+    this.audio.play(ok ? 'levelup' : 'error');
+    this.dirty = true;
+    return ok;
   }
   depotDepositAll(): void {
     if (this.sim.depotDepositAll()) this.audio.play('pickup');

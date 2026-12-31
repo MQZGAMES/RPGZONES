@@ -3,11 +3,13 @@
 // Comprar: compra na hora pelo menor preço (várias unidades do mesmo preço de uma vez) ou deixa uma oferta de compra.
 // Vender: vende na hora para quem já quer comprar ou anuncia (último negócio, abaixo do menor anúncio ou o seu preço).
 import { useState } from 'react';
+import { GAME_DATA } from '../../data';
 import type { CatalogItem } from '../../domain/rules/marketCatalog';
 import { priceLevels } from '../../domain/rules/market';
 import { useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
 import type { MarketOfferView } from '../../integration/game-ui-bridge/snapshot';
 import { ItemIcon, PixelButton } from '../common/primitives';
+import { StatCompare } from '../inventory/compare';
 import { Coin, FitBadge, PriceChip, PriceStepper, QtyStepper } from './marketUi';
 
 const VOC_SHORT: Record<string, string> = {
@@ -76,6 +78,8 @@ export function MarketItem({ item, mode }: { item: CatalogItem; mode: 'buy' | 's
   const q = market.quotes[item.itemId]!;
   const fit = market.fits[item.itemId];
   const owned = market.owned[item.itemId] ?? 0;
+  const slot = GAME_DATA.items[item.itemId]?.slot ?? null;
+  const equipped = useSnap((s) => (slot ? s.equipment[slot] : null));
   const offers = market.offers.filter((o) => o.itemId === item.itemId);
   const asks = offers.filter((o) => o.side === 'sell').sort((a, b) => a.price - b.price || a.at - b.at);
   const bids = offers.filter((o) => o.side === 'buy').sort((a, b) => b.price - a.price || a.at - b.at);
@@ -173,6 +177,7 @@ export function MarketItem({ item, mode }: { item: CatalogItem; mode: 'buy' | 's
             <FitBadge fit={fit} minLevel={item.minLevel} />
           </div>
           <div className="text-[11px] text-muted">Você tem {owned}</div>
+          {slot && fit?.fit !== 'vocation' && <StatCompare itemId={item.itemId} against={equipped} />}
         </div>
       </div>
       {/* guia de preços */}

@@ -1,0 +1,59 @@
+# AI evolution log
+
+Every change of behaviour gets an entry here: what was wrong, what changed, the numbers before and after.
+The numbers come from the scorecard, always with the same parameters on both sides:
+
+```
+node scripts/scorecard.mjs --levels 1,20,45,80 --seeds 11,23 --minutes 12 --warm 3 --gold 300 --save mine --compare before
+```
+
+24 heroes live on their own for 12 minutes after a 3 minute warm-up. `xph` = XP per hour, `trips` = trips to town per hour,
+`townPct` = share of the time spent in town, `lives` / `manas` = full bars carried in potions when they leave town.
+
+## v0.2.0 (2026-12-30): hunt more, stay less in town
+
+Problem found in the timeline of each hero (`SC_LOG=1`): with full health and 50 potions in the bag they ran all the way to
+town whenever 3 or more creatures followed them, and left again seconds later.
+
+| Level | XP per hour | Trips per hour | Time in town | Retreating |
+|---|---|---|---|---|
+| 1 | 4,550 → 7,201 | 24.1 → 10.2 | 23.1% → 11.4% | |
+| 20 | 27,515 → 34,011 | 16.6 → 10.7 | 15.0% → 11.9% | |
+| 45 | 54,250 → 67,391 | 18.0 → 9.8 | 18.6% → 12.2% | |
+| 80 | 184,534 → 204,131 | 18.9 → 12.7 | 15.2% → 13.5% | |
+| all | | | | 6.8% → 0.5% |
+
+Cost: about 0.13 deaths per hour and hero (it was 0.05), in 8 runs. Small numbers: watch it in the next rounds.
+
+What changed:
+
+1. **Fall back instead of fleeing** (`retreat.ts`, `survival.ts`). With potions, they step away, drink, and turn when the pack has
+   strung out. The third time in 45 s in the same trouble they do go to town. Without potions the old rule still applies.
+2. **Potions first** (`supplyPlan.ts`). Each vocation has a minimum of potions, adjusted by level and by how hard the hunt is. Gear
+   only gets the gold left after that minimum.
+3. **Bigger stock, fewer trips** (`supplies.ts`, `decide.ts`, `town.ts`). The stock is planned for 20 minutes of hunting (it was 14);
+   loot alone only justifies a trip when it is worth it; small errands wait.
+4. **Hunt to hunt** (`hunt.ts`). At the end of a hunt they pick the next one on the spot when town has nothing to offer.
+5. **One first thought at a time** (`heroes.ts`). Worst frame on entering the world: 51 → 24 ms on a desktop.
+6. **Forge** (`forge.ts`). They pick the worn piece worth evolving, keep its materials instead of selling them, prefer the hunts
+   that drop what is missing, and only pay once the potions are covered.
+7. **Mages know their own strength** (`heroThreat.ts`). The estimate of a mage's damage now comes from their real spells and wand, so
+   they choose prey that suits them. It was a fixed multiplier.
+
+Final numbers of the version (AI, forge and mage balance together), same command, v0.1.0 → v0.2.0:
+
+| Level | XP per hour | Trips per hour | Time in town | Deaths per hour and hero |
+|---|---|---|---|---|
+| 1 | 4,550 → 6,450 | 24.1 → 10.3 | 23.1% → 11.8% | 0.21 → 0 |
+| 20 | 27,515 → 35,046 | 16.6 → 9.1 | 15.0% → 9.4% | 0 → 0.21 |
+| 45 | 54,250 → 76,611 | 18.0 → 10.5 | 18.6% → 11.7% | 0 → 0 |
+| 80 | 184,534 → 222,382 | 18.9 → 11.6 | 15.2% → 14.5% | 0 → 0 |
+
+Processor time: 7,870 → 4,957 ms per simulated minute.
+
+## Ideas for the next rounds
+
+- Followers go shopping every time the leader enters town: it is now the main reason for a visit.
+- Druids still level faster than the others when alone in the first hours (level 32 against 22 to 27 after 3 h).
+- A single visit got longer at level 80 (31 → 46 s): fewer trips, but look for wasted steps.
+- Groups that split the loot by who can use it, and heroes who ask for (and offer) spare potions.

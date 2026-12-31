@@ -55,8 +55,12 @@ const list: NpcDef[] = [
     dialog: [
       {
         id: 'start',
-        text: 'O martelo não para! Armas, escudos e armaduras para qualquer vocação. Também compro equipamentos usados.',
-        options: [{ label: 'Ver mercadorias', action: 'openShop' }, close],
+        text: 'O martelo não para! Armas, escudos e armaduras para qualquer vocação. Traga materiais das criaturas e eu evoluo o seu equipamento: de Normal para Raro, e de Raro para Épico.',
+        options: [
+          { label: 'Ver mercadorias', action: 'openShop' },
+          { label: 'Evoluir equipamento', action: 'openForge' },
+          close,
+        ],
       },
     ],
   },

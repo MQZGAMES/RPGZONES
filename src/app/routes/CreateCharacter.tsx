@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { uiImage } from '../../assets';
+import { uiImage } from '../../assets/ui';
 import { VOCATION_IDS, type VocationId } from '../../domain/value-objects/ids';
 import { validateName } from '../../domain/rules/character';
 import { useServices } from '../providers/services';

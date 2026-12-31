@@ -266,7 +266,7 @@ export interface MonsterDef {
 }
 
 // ------------------------------------------------------------------ NPCs e lojas
-export type DialogAction = 'close' | 'openShop' | 'openDepot' | 'openMarket' | 'heal' | 'next';
+export type DialogAction = 'close' | 'openShop' | 'openDepot' | 'openMarket' | 'openForge' | 'heal' | 'next';
 
 export interface DialogOption {
   label: string;
@@ -391,6 +391,7 @@ export type HeroLineKey =
   | 'sell'
   | 'buy'
   | 'upgrade'
+  | 'forge'
   | 'bank'
   | 'train'
   | 'trainDone'

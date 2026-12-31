@@ -140,6 +140,7 @@ export function parseSave(data: GameData, raw: unknown, start?: { x: number; y: 
       monstersKilled: Math.floor(num(statsRaw.monstersKilled, 0, 0, 1e9)),
       deaths: Math.floor(num(statsRaw.deaths, 0, 0, 1e9)),
       playTimeMs: num(statsRaw.playTimeMs, 0, 0, 1e13),
+      ...(isObj(statsRaw.kills) ? { kills: parseKills(data, statsRaw.kills) } : {}),
     },
     createdAt: num(c.createdAt, Date.now()),
     updatedAt: num(c.updatedAt, Date.now()),
@@ -183,6 +184,16 @@ export function migrateMagicCurve(data: GameData, c: CharacterState): void {
   const spent = magicManaSpent(c.skills.magic, old.mult, legacy, old.growth);
   const voc = data.vocations[c.vocation];
   c.skills.magic = magicFromManaSpent(spent, voc.skillMultipliers.magic, data.balance, voc.magicGrowth);
+}
+
+/** Bestiário: só espécies que existem, com contagem inteira. */
+function parseKills(data: GameData, raw: Record<string, unknown>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, v] of Object.entries(raw)) {
+    const n = Math.floor(num(v, 0, 0, 1e9));
+    if (n > 0 && Object.hasOwn(data.monsters, id)) out[id] = n;
+  }
+  return out;
 }
 
 /** Configurações individuais: só grupos conhecidos e valores simples (texto curto, número finito, sim/não). */

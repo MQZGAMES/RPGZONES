@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useLocal, useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
+import { HotbarLayoutChoice } from './HotbarLayoutChoice';
+import { useLocal, usePrefs, useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
+import { setPrefs, type BatteryMode } from '../../integration/game-ui-bridge/prefs';
+import { ErrorReportSection } from '../common/ErrorReport';
 import { Panel, PixelButton } from '../common/primitives';
 
 function Slider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
@@ -19,24 +22,16 @@ function Slider({ label, value, onChange }: { label: string; value: number; onCh
   );
 }
 
-export function SettingsPanel({
-  onClose,
-  zoomBias,
-  setZoomBias,
-  showFps,
-  setShowFps,
-  showLog,
-  setShowLog,
-}: {
-  onClose: () => void;
-  zoomBias: number;
-  setZoomBias: (v: number) => void;
-  showFps: boolean;
-  setShowFps: (v: boolean) => void;
-  showLog: boolean;
-  setShowLog: (v: boolean) => void;
-}) {
+const BATTERY: readonly (readonly [BatteryMode, string])[] = [
+  ['off', 'Desligada'],
+  ['auto', 'Automática'],
+  ['on', 'Ligada'],
+];
+
+export function SettingsPanel({ onClose }: { onClose: () => void }) {
+  const { zoomBias, showFps, showLog, battery } = usePrefs();
   const session = useSession();
+  const touch = useLocal((l) => l.touch);
   const audio = session.audio;
   const [s, setS] = useState(audio.getSettings());
   const saving = useLocal((l) => l.saving);
@@ -71,7 +66,7 @@ export function SettingsPanel({
           <PixelButton
             key={l}
             variant={zoomBias === v ? 'gold' : 'stone'}
-            onClick={() => setZoomBias(v as number)}
+            onClick={() => setPrefs({ zoomBias: v as number })}
           >
             {l}
           </PixelButton>
@@ -81,7 +76,7 @@ export function SettingsPanel({
         <input
           type="checkbox"
           checked={showFps}
-          onChange={(e) => setShowFps(e.target.checked)}
+          onChange={(e) => setPrefs({ showFps: e.target.checked })}
           className="h-5 w-5 accent-[#e0b03a]"
         />
         Mostrar FPS
@@ -90,12 +85,24 @@ export function SettingsPanel({
         <input
           type="checkbox"
           checked={showLog}
-          onChange={(e) => setShowLog(e.target.checked)}
+          onChange={(e) => setPrefs({ showLog: e.target.checked })}
           className="h-5 w-5 accent-[#e0b03a]"
           data-testid="toggle-log"
         />
         Mostrar mensagens do jogo
       </label>
+      <h3 className="mb-1 mt-3 text-[13px] text-gold">Economia de bateria</h3>
+      <div className="flex flex-wrap gap-2 py-1" data-testid="battery-options">
+        {BATTERY.filter(([v]) => v !== 'auto' || 'getBattery' in navigator).map(([v, l]) => (
+          <PixelButton key={v} variant={battery === v ? 'gold' : 'stone'} onClick={() => setPrefs({ battery: v })} data-testid={`battery-${v}`}>
+            {l}
+          </PixelButton>
+        ))}
+      </div>
+      <p className="text-[12px] text-muted">
+        Desenha 30 quadros por segundo e para os enfeites (água, luzes, brilhos). O combate, os números e as mensagens continuam
+        iguais.{'getBattery' in navigator && ' Automática: liga sozinha com a bateria abaixo de 20%.'}
+      </p>
       <h3 className="mb-1 mt-3 text-[13px] text-gold">Ajudas automáticas</h3>
       <AutoOptions />
       <h3 className="mb-1 mt-3 text-[13px] text-gold">Tipo de mundo</h3>
@@ -103,6 +110,12 @@ export function SettingsPanel({
       <h3 className="mb-1 mt-3 text-[13px] text-gold">Modo guerra</h3>
       <WarOptions />
       <h3 className="mb-1 mt-3 text-[13px] text-gold">Controles</h3>
+      {touch && (
+        <>
+          <p className="text-[12px] text-muted">Atalhos de magias e poções</p>
+          <HotbarLayoutChoice />
+        </>
+      )}
       <div className="flex flex-wrap gap-2">
         <PixelButton onClick={() => session.setPanel('hotbar')} data-testid="settings-hotbar">
           Configurar atalhos
@@ -121,6 +134,8 @@ export function SettingsPanel({
         </PixelButton>
         <PixelButton onClick={() => void session.exitToMenu()}>Salvar e sair</PixelButton>
       </div>
+      <h3 className="mb-1 mt-3 text-[13px] text-gold">Erros do jogo</h3>
+      <ErrorReportSection />
       <p className="mt-3 text-[11px] text-muted" data-testid="settings-version">
         Versão do jogo: {__APP_VERSION__}
       </p>
@@ -363,8 +378,8 @@ export function HelpPanel({ onClose, touch }: { onClose: () => void; touch: bool
     <Panel title="Controles" onClose={onClose} icon="ui_hand">
       <h3 className="mb-1 text-[13px] text-gold">Toque</h3>
       {line('Andar', 'Arraste no lado esquerdo (joystick) ou toque no chão')}
-      {line('Alvo', 'Toque no monstro ou no botão Atacar')}
-      {line('Atalhos 1–9', 'Teclado 3×3 ao lado do Atacar (1 2 3 / 4 5 6 / 7 8 9)')}
+      {line('Alvo', 'Toque no monstro; as magias de ataque também miram sozinhas')}
+      {line('Atalhos 1–9', 'No canto direito: toque usa, segurar repete. Em grade ou em arco (Menu > Controles)')}
       {line('Conversar / loot', 'Toque no NPC ou no saco, ou no botão de ação')}
       <h3 className="mb-1 mt-3 text-[13px] text-gold">Teclado e mouse</h3>
       {line('WASD / setas', 'Andar (8 direções)')}
@@ -373,7 +388,7 @@ export function HelpPanel({ onClose, touch }: { onClose: () => void; touch: bool
       {line('1 – 9', 'Atalhos da barra (a mesma ordem do celular)')}
       {line('Q · R', 'Poção de vida · poção de mana')}
       {line('E / Enter', 'Interagir')}
-      {line('I · C · K', 'Mochila · Personagem · Grimório')}
+      {line('I · C · K · J', 'Mochila · Personagem · Grimório · Bestiário')}
       {line('Esc', 'Fechar janelas / menu')}
       {!touch && (
         <p className="mt-2 text-[12px] text-muted">

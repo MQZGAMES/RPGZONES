@@ -4,16 +4,9 @@ import type { TilePos } from '../../domain/value-objects/position';
 export type Passable = (x: number, y: number) => boolean;
 
 const SQRT2 = Math.SQRT2;
-const DIRS: readonly [number, number, number][] = [
-  [1, 0, 1],
-  [-1, 0, 1],
-  [0, 1, 1],
-  [0, -1, 1],
-  [1, 1, SQRT2],
-  [1, -1, SQRT2],
-  [-1, 1, SQRT2],
-  [-1, -1, SQRT2],
-];
+/** The 8 directions, in the order the search tries them. */
+const DX = [1, -1, 0, 0, 1, 1, -1, -1];
+const DY = [0, 0, 1, -1, 1, -1, 1, -1];
 
 /** Movimento diagonal só é permitido se as duas células ortogonais adjacentes forem livres (estáticas). */
 export function canStep(staticFree: Passable, x: number, y: number, dx: number, dy: number): boolean {
@@ -36,11 +29,13 @@ class MinHeap {
     let i = K.length - 1;
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (K[p]! <= K[i]!) break;
-      [K[p], K[i]] = [K[i]!, K[p]!];
-      [V[p], V[i]] = [V[i]!, V[p]!];
+      if (K[p]! <= k) break;
+      K[i] = K[p]!;
+      V[i] = V[p]!;
       i = p;
     }
+    K[i] = k;
+    V[i] = v;
   }
   pop(): number {
     const K = this.k;
@@ -49,20 +44,28 @@ class MinHeap {
     const lk = K.pop()!;
     const lv = V.pop()!;
     if (K.length) {
-      K[0] = lk;
-      V[0] = lv;
+      const n = K.length;
       let i = 0;
       for (;;) {
         const l = i * 2 + 1;
         const r = l + 1;
-        let m = i;
-        if (l < K.length && K[l]! < K[m]!) m = l;
-        if (r < K.length && K[r]! < K[m]!) m = r;
-        if (m === i) break;
-        [K[m], K[i]] = [K[i]!, K[m]!];
-        [V[m], V[i]] = [V[i]!, V[m]!];
+        let m = -1;
+        let best = lk;
+        if (l < n && K[l]! < best) {
+          m = l;
+          best = K[l]!;
+        }
+        if (r < n && K[r]! < best) {
+          m = r;
+          best = K[r]!;
+        }
+        if (m < 0) break;
+        K[i] = best;
+        V[i] = V[m]!;
         i = m;
       }
+      K[i] = lk;
+      V[i] = lv;
     }
     return top;
   }
@@ -99,13 +102,14 @@ function nextGen(n: number): number {
 export interface PathOptions {
   width: number;
   height: number;
-  /** Célula livre para entrar (inclui ocupação dinâmica). */
-  passable: Passable;
+  /**
+   * Extra cost of entering the cell (0 = plain floor), or, when it cannot be entered, `-1 - cost` (the goal itself
+   * may be occupied: the path ends there and still pays the cost). Only called for cells inside the map.
+   */
+  enterCost: (x: number, y: number) => number;
   /** Célula livre de obstáculos estáticos (para a regra das quinas). */
   staticFree: Passable;
   maxNodes?: number;
-  /** Custo adicional para entrar numa célula (ex.: evitar portas quando não é o destino). */
-  costAt?: (x: number, y: number) => number;
   /** Aceita parar a esta distância (Chebyshev) do destino — útil para alvos ocupados. */
   stopWithin?: number;
 }
@@ -148,17 +152,23 @@ export function findPath(from: TilePos, to: TilePos, o: PathOptions): TilePos[] 
     }
     if (++expanded > maxNodes) return null;
     const gc = gCost[cur]!;
-    for (const [dx, dy, cost] of DIRS) {
+    for (let k = 0; k < 8; k++) {
+      const dx = DX[k]!;
+      const dy = DY[k]!;
       const nx = cx + dx;
       const ny = cy + dy;
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
       const ni = ny * W + nx;
       if (closedGen[ni] === G) continue;
       const isGoal = nx === to.x && ny === to.y;
-      if (!isGoal && !o.passable(nx, ny)) continue;
-      if (isGoal && !o.staticFree(nx, ny) && stop === 0) continue;
-      if (!canStep(o.staticFree, cx, cy, dx, dy)) continue;
-      const ng = gc + cost + (o.costAt?.(nx, ny) ?? 0);
+      let extra = o.enterCost(nx, ny);
+      if (extra < 0) {
+        if (!isGoal) continue;
+        extra = -1 - extra;
+      }
+      if (isGoal && stop === 0 && !o.staticFree(nx, ny)) continue;
+      if (dx !== 0 && dy !== 0 && !(o.staticFree(nx, cy) && o.staticFree(cx, ny))) continue;
+      const ng = gc + (dx !== 0 && dy !== 0 ? SQRT2 : 1) + extra;
       if (seenGen[ni] !== G || ng < gCost[ni]!) {
         gCost[ni] = ng;
         seenGen[ni] = G;

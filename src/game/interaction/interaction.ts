@@ -3,7 +3,7 @@
 import { chebyshev } from '../../domain/value-objects/position';
 import { buildingAt, regionAt } from '../world/GameMap';
 import type { World } from '../simulation/World';
-import { allActors, message } from '../simulation/World';
+import { allActors, closeNpcWindows, message } from '../simulation/World';
 import { isMoving, pathTo, settle, tryStep } from '../movement/movement';
 
 export const NPC_RANGE = 2;
@@ -40,9 +40,7 @@ export function interactWith(w: World, target: { kind: 'npc' | 'loot' | 'sign'; 
     n.facing =
       Math.abs(p.x - n.x) >= Math.abs(p.y - n.y) ? (p.x < n.x ? 'left' : 'right') : p.y < n.y ? 'up' : 'down';
     w.ui.dialog = { npcId: n.id, pageId: n.def.dialog[0]!.id };
-    w.ui.shop = null;
-    w.ui.depot = null;
-    w.ui.market = null;
+    closeNpcWindows(w);
     w.ui.lootId = null;
     w.events.emit('dialogOpened', { npcId: n.id });
   } else if (target.kind === 'loot') {
@@ -51,9 +49,7 @@ export function interactWith(w: World, target: { kind: 'npc' | 'loot' | 'sign'; 
     if (chebyshev(l, p) > LOOT_RANGE) return walkThenInteract(w, l, target);
     w.ui.lootId = l.id;
     w.ui.dialog = null;
-    w.ui.shop = null;
-    w.ui.depot = null;
-    w.ui.market = null;
+    closeNpcWindows(w);
     w.events.emit('lootChanged', { containerId: l.id });
   } else {
     const s = w.map.signs[Number(target.id)];
@@ -131,14 +127,12 @@ export function updatePendingInteraction(w: World): void {
 /** Fecha diálogos/lojas/loot quando o jogador se afasta. */
 export function updateUiDistance(w: World): void {
   const p = w.player;
-  const npcId = w.ui.dialog?.npcId ?? w.ui.shop?.npcId ?? w.ui.depot?.npcId ?? w.ui.market?.npcId;
+  const npcId = w.ui.dialog?.npcId ?? w.ui.shop?.npcId ?? w.ui.depot?.npcId ?? w.ui.market?.npcId ?? w.ui.forge?.npcId;
   if (npcId) {
     const n = w.npcs.get(npcId);
     if (!n || chebyshev(n, p) > NPC_RANGE + 1) {
       w.ui.dialog = null;
-      w.ui.shop = null;
-      w.ui.depot = null;
-      w.ui.market = null;
+      closeNpcWindows(w);
     }
   }
   if (w.ui.lootId) {
@@ -180,6 +174,10 @@ export function chooseDialogOption(w: World, index: number): void {
       w.ui.dialog = null;
       w.ui.market = { npcId: npc.id };
       w.events.emit('marketOpened', { npcId: npc.id });
+      break;
+    case 'openForge':
+      w.ui.dialog = null;
+      w.ui.forge = { npcId: npc.id };
       break;
     case 'heal': {
       const c = w.player.character;
@@ -242,7 +240,8 @@ export function updateNpcs(w: World): void {
           a.scope.ui.dialog?.npcId === n.id ||
           a.scope.ui.shop?.npcId === n.id ||
           a.scope.ui.depot?.npcId === n.id ||
-          a.scope.ui.market?.npcId === n.id,
+          a.scope.ui.market?.npcId === n.id ||
+          a.scope.ui.forge?.npcId === n.id,
       )
     )
       continue;

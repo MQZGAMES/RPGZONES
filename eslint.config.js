@@ -10,7 +10,7 @@ const noPhaser = { name: 'phaser', message: 'Esta camada deve ser independente d
 const noReact = { name: 'react', message: 'Esta camada deve ser independente do React.' };
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'coverage', 'playwright-report', 'test-results', 'src/assets/generated'] },
+  { ignores: ['.scorecards', 'dist', 'node_modules', 'coverage', 'playwright-report', 'test-results', 'src/assets/generated'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],

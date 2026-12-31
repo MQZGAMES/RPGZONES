@@ -2,6 +2,7 @@
 // dinâmica de caça do grupo (alvo do líder, líder + defesa, mais próximo, lurar) e usa as magias de ataque conforme o
 // modo de ataque (econômico ou extremo). Você continua no controle: um alvo que você marcou é respeitado, e andar por
 // conta própria funciona como sempre (o seguir volta sozinho).
+import { monsterList } from '../entities/monsterQuery';
 import { chebyshev } from '../../domain/value-objects/position';
 import { spellManaCost } from '../../domain/rules/spells';
 import { castCheck, castSpell } from '../abilities/spells';
@@ -48,7 +49,7 @@ function allowed(w: World, p: PlayerEntity, party: Party, leader: PlayerEntity, 
 }
 
 function choose(w: World, p: PlayerEntity, party: Party, leader: PlayerEntity): MonsterEntity | null {
-  const all = [...w.monsters.values()].filter((m) => allowed(w, p, party, leader, m) && hasLineOfSight(w, p, m));
+  const all = monsterList(w).filter((m) => allowed(w, p, party, leader, m) && hasLineOfSight(w, p, m));
   if (!all.length) return null;
   const leaderTarget = all.find((m) => m.id === leader.targetId);
   const onGroup = all.filter((m) => !!m.targetId && party.members.includes(m.targetId));
@@ -70,7 +71,7 @@ function choose(w: World, p: PlayerEntity, party: Party, leader: PlayerEntity): 
 function around(w: World, party: Party, at: { x: number; y: number }, r: number): { fighting: number; idle: number } {
   let fighting = 0;
   let idle = 0;
-  for (const m of w.monsters.values()) {
+  for (const m of monsterList(w)) {
     if (!m.alive || Math.hypot(m.x - at.x, m.y - at.y) > r + 0.5) continue;
     if (m.targetId && party.members.includes(m.targetId)) fighting++;
     else if (!m.targetId && m.state !== 'returning') idle++;

@@ -2,6 +2,7 @@
 // Procura, numa busca curta (até 4 passos, diagonais valendo, sem cortar quina), a casa que fica longe das criaturas
 // corpo a corpo, com saídas em volta (nada de entrar em beco ou canto: é assim que se cai num trap) e com o alvo ainda
 // ao alcance e à vista. Anda o primeiro passo do melhor caminho; o caminho não passa encostado numa criatura.
+import { monsterList } from '../entities/monsterQuery';
 import { chebyshev } from '../../domain/value-objects/position';
 import { hasLineOfSight } from '../combat/combat';
 import type { MonsterEntity, PlayerEntity } from '../entities/types';
@@ -112,7 +113,7 @@ export function keepAwayStep(w: World, p: PlayerEntity, o: KeepAwayOptions): boo
 
 /** Criaturas corpo a corpo vindo para cima do personagem (ou do alvo dele, se for corpo a corpo). */
 export function meleeThreats(w: World, p: PlayerEntity, radius = 7): MonsterEntity[] {
-  return [...w.monsters.values()].filter(
+  return monsterList(w).filter(
     (m) =>
       m.alive &&
       m.def.attack.range <= 2 &&

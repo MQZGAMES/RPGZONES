@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
-import { uiImage } from '../../assets';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { uiImage } from '../../assets/ui';
 import type { SaveSlotSummary } from '../../domain/repositories/SaveRepository';
 import { useServices } from '../providers/services';
-import { PixelButton } from '../../ui/common/primitives';
-import { CloudBadge, CloudPanel, useCloud } from './CloudPanel';
+import { PixelButton } from '../../ui/common/PixelButton';
+import { CloudBadge, useCloud } from './CloudBadge';
+import { ErrorReportActions, useErrorCount } from '../../ui/common/ErrorReport';
 import { InstallHint } from './InstallHint';
 import { VOCATION_IDS } from '../../domain/value-objects/ids';
+
+const CloudPanel = lazy(() => import('./CloudPanel').then((m) => ({ default: m.CloudPanel })));
 
 /** Sem acento e em minúsculas (o filtro acha "joao" em "João"). */
 const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -14,6 +17,38 @@ const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 // um formatador só para a lista toda: toLocaleString cria um novo a cada chamada (caro com muitos personagens)
 const savedFormat = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const fmtSaved = (at: number) => (at > 0 ? savedFormat.format(at) : '');
+
+function TitleBackdrop() {
+  return (
+    <>
+      <img src={uiImage('title_bg')} alt="" className="pixelated fixed inset-0 h-full w-full object-cover" draggable={false} />
+      <div className="fixed inset-0 bg-gradient-to-b from-black/10 via-black/20 to-black/70" />
+    </>
+  );
+}
+
+function Logo() {
+  return (
+    <div className="mt-[6vh] text-center">
+      <h1 className="font-pixel text-outline text-6xl tracking-wide text-gold-light drop-shadow-[0_4px_0_#33121f] sm:text-7xl">RPGZONES</h1>
+      <p className="text-outline mt-2 text-[15px] text-parchment">Crônicas de Pedraluz</p>
+    </div>
+  );
+}
+
+/** A mesma tela inicial, sem o menu: aparece enquanto os dados do jogo terminam de baixar. */
+export function TitleSplash() {
+  return (
+    <div className="fixed inset-0 overflow-hidden bg-ink" data-testid="title-splash">
+      <TitleBackdrop />
+      <div className="safe-top safe-bottom safe-x relative mx-auto flex min-h-full max-w-[520px] flex-col items-center justify-between gap-6 py-6">
+        <Logo />
+        <p className="text-outline text-center text-muted">Carregando…</p>
+        <span />
+      </div>
+    </div>
+  );
+}
 
 export function TitleScreen({ onNew, onLoad }: { onNew: () => void; onLoad: (slotId: string) => void }) {
   const { saves, data, audio, seasonReset } = useServices();
@@ -24,6 +59,7 @@ export function TitleScreen({ onNew, onLoad }: { onNew: () => void; onLoad: (slo
   const [query, setQuery] = useState('');
   const [vocFilter, setVocFilter] = useState<string>('all');
   const { account } = useCloud();
+  const errors = useErrorCount();
 
   const refresh = () =>
     saves
@@ -45,13 +81,9 @@ export function TitleScreen({ onNew, onLoad }: { onNew: () => void; onLoad: (slo
 
   return (
     <div className="fixed inset-0 overflow-y-auto bg-ink" onPointerDown={() => audio.unlock()}>
-      <img src={uiImage('title_bg')} alt="" className="pixelated fixed inset-0 h-full w-full object-cover" draggable={false} />
-      <div className="fixed inset-0 bg-gradient-to-b from-black/10 via-black/20 to-black/70" />
+      <TitleBackdrop />
       <div className="safe-top safe-bottom safe-x relative mx-auto flex min-h-full max-w-[520px] flex-col items-center justify-between gap-6 py-6">
-        <div className="mt-[6vh] text-center">
-          <h1 className="font-pixel text-outline text-6xl tracking-wide text-gold-light drop-shadow-[0_4px_0_#33121f] sm:text-7xl">RPGZONES</h1>
-          <p className="text-outline mt-2 text-[15px] text-parchment">Crônicas de Pedraluz</p>
-        </div>
+        <Logo />
         {seasonReset > 0 && !seasonSeen && (
           <div className="frame-parchment w-full max-w-[420px] text-[13px] text-[#3a2416]" data-testid="season-notice">
             <b>Nova temporada!</b> Todos os personagens recomeçaram do nível 1 com o equipamento básico, 50 poções de vida
@@ -145,6 +177,12 @@ export function TitleScreen({ onNew, onLoad }: { onNew: () => void; onLoad: (slo
               {error && <p className="mt-2 text-[12px] text-hp-light">{error}</p>}
               <CloudBadge onOpen={() => setCloudOpen(true)} />
               <InstallHint />
+              {errors > 0 && (
+                <details className="mt-3 text-[12px] text-muted" data-testid="title-errors">
+                  <summary className="min-h-[32px] cursor-pointer py-1">Erros registrados neste aparelho ({errors})</summary>
+                  <ErrorReportActions />
+                </details>
+              )}
             </>
           )}
         </div>
@@ -156,7 +194,11 @@ export function TitleScreen({ onNew, onLoad }: { onNew: () => void; onLoad: (slo
           <span className="text-[10px] opacity-70" data-testid="app-version">versão {__APP_VERSION__}</span>
         </p>
       </div>
-      {cloudOpen && <CloudPanel onClose={() => setCloudOpen(false)} onChanged={() => void refresh()} />}
+      {cloudOpen && (
+        <Suspense fallback={null}>
+          <CloudPanel onClose={() => setCloudOpen(false)} onChanged={() => void refresh()} />
+        </Suspense>
+      )}
     </div>
   );
 }

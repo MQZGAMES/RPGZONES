@@ -1,5 +1,6 @@
 // Conjuração de magias: valida requisitos, consome mana/munição, inicia cooldowns, treina Magic Level
 // e aplica o efeito pelas regras centrais. Os efeitos visuais são apenas consequência do evento spellCast.
+import { monsterList } from '../entities/monsterQuery';
 import type { SpellDef } from '../../domain/entities/definitions';
 import { chebyshev, type TilePos } from '../../domain/value-objects/position';
 import { remaining, SPELL_GROUP_KEY, spellGroup, startCooldown } from '../../domain/rules/cooldowns';
@@ -223,13 +224,14 @@ export function castSpell(w: World, spellId: string): boolean {
       mod,
     );
     for (const m of victims) {
-      const raw = applyCrit(rollRange(range, w.rng), p.stats.critChance, w.rng);
+      const rolled = rollRange(range, w.rng);
+      const raw = applyCrit(rolled, p.stats.critChance, w.rng);
       const res = mitigate(raw, spell.element, { armor: m.def.armor, resistances: m.def.resistances }, w.rng);
       if (spell.slow) {
         m.slowUntil = w.now + spell.slow.durationMs;
         m.slowFactor = spell.slow.factor;
       }
-      damageMonster(w, m, res.damage, spell.element, p.id);
+      damageMonster(w, m, res.damage, spell.element, p.id, { crit: raw !== rolled });
       // golpe em área com isca: o monstro atingido vira as costas para quem atacava e persegue o conjurador
       aggro(w, m, spell.attract ? p.id : undefined);
     }
@@ -325,7 +327,7 @@ export function castSpell(w: World, spellId: string): boolean {
 
 function monstersOn(w: World, tiles: TilePos[]): MonsterEntity[] {
   const set = new Set(tiles.map((t) => t.y * w.map.width + t.x));
-  return [...w.monsters.values()].filter((m) => m.alive && set.has(m.y * w.map.width + m.x));
+  return monsterList(w).filter((m) => m.alive && set.has(m.y * w.map.width + m.x));
 }
 
 /** Magia na fila (alvo fora do alcance): lança quando der, ou desiste depois de alguns segundos. */

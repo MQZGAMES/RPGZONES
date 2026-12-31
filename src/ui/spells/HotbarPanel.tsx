@@ -2,12 +2,14 @@
 // uma poção automática ou um item usável da mochila. Uma entrada já usada em outro atalho troca de lugar.
 import { useState } from 'react';
 import { HOTBAR_SETS, type HotbarEntry } from '../../domain/rules/hotbar';
-import { useLocal, useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
+import { useLocal, usePrefs, useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
 import type { HotbarSlotView } from '../../integration/game-ui-bridge/snapshot';
 import { ItemIcon, Panel, PixelButton } from '../common/primitives';
 import { TOUCH_CELLS } from '../hud/ActionControls';
+import { ARC_BOX, ARC_SPOTS } from '../hud/arcGeometry';
+import { HotbarLayoutChoice } from '../settings/HotbarLayoutChoice';
 
-function SlotPreview({ slot, selected, onSelect }: { slot: HotbarSlotView; selected: boolean; onSelect: () => void }) {
+function SlotPreview({ slot, selected, onSelect, round }: { slot: HotbarSlotView; selected: boolean; onSelect: () => void; round?: number }) {
   const icon = slot.spell?.icon ?? slot.icon;
   return (
     <button
@@ -16,7 +18,10 @@ function SlotPreview({ slot, selected, onSelect }: { slot: HotbarSlotView; selec
       aria-label={`Atalho ${slot.index + 1}: ${slot.name}`}
       aria-pressed={selected}
       title={`${slot.index + 1}: ${slot.name}`}
-      className={`relative flex h-12 w-12 items-center justify-center ${selected ? 'btn-gold' : 'frame-slot !border-[6px]'}`}
+      className={`relative flex h-12 w-12 items-center justify-center ${
+        round ? `rounded-full border-[3px] ${selected ? 'border-gold bg-gold/30' : 'border-[#6b5a86] bg-black/40'}` : selected ? 'btn-gold' : 'frame-slot !border-[6px]'
+      }`}
+      style={round ? { width: round, height: round } : undefined}
       data-testid={`hotbar-pick-${slot.index}`}
     >
       {icon ? <ItemIcon icon={icon} size={28} /> : <span className="text-muted">+</span>}
@@ -51,6 +56,7 @@ function Option({ icon, label, sub, active, onClick, dim = false, testId, at }: 
 export function HotbarPanel({ onClose }: { onClose: () => void }) {
   const session = useSession();
   const touch = useLocal((s) => s.touch);
+  const arc = usePrefs().hotbarLayout === 'arc' && touch;
   const hotbar = useSnap((s) => s.hotbar);
   const set = useSnap((s) => s.hotbarSet);
   const book = useSnap((s) => s.spellbook);
@@ -96,16 +102,29 @@ export function HotbarPanel({ onClose }: { onClose: () => void }) {
             <span className="ml-1 min-w-0 truncate text-[10px] text-muted">{touch ? 'botão ao lado de “Jogador”' : 'tecla 0 ou botão da barra'} troca</span>
           </div>
           <div className="flex items-center gap-3">
-            <div className="grid shrink-0 gap-2" style={{ gridTemplateColumns: 'repeat(3, 48px)', gridTemplateRows: 'repeat(3, 48px)' }}>
-              {hotbar.map((slot) => (
-                <div key={slot.index} className="flex items-center justify-center" style={{ gridRow: TOUCH_CELLS[slot.index]![0], gridColumn: TOUCH_CELLS[slot.index]![1] }}>
-                  <SlotPreview slot={slot} selected={sel === slot.index} onSelect={() => setSel(slot.index)} />
-                </div>
-              ))}
-            </div>
+            {arc ? (
+              <div className="relative shrink-0" style={{ width: ARC_BOX, height: ARC_BOX }}>
+                {hotbar.map((slot) => {
+                  const spot = ARC_SPOTS[slot.index]!;
+                  return (
+                    <div key={slot.index} className="absolute" style={{ right: spot.right - spot.size / 2, bottom: spot.bottom - spot.size / 2 }}>
+                      <SlotPreview slot={slot} selected={sel === slot.index} onSelect={() => setSel(slot.index)} round={spot.size} />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="grid shrink-0 gap-2" style={{ gridTemplateColumns: 'repeat(3, 48px)', gridTemplateRows: 'repeat(3, 48px)' }}>
+                {hotbar.map((slot) => (
+                  <div key={slot.index} className="flex items-center justify-center" style={{ gridRow: TOUCH_CELLS[slot.index]![0], gridColumn: TOUCH_CELLS[slot.index]![1] }}>
+                    <SlotPreview slot={slot} selected={sel === slot.index} onSelect={() => setSel(slot.index)} />
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="min-w-0 flex-1 text-[12px]">
               <p className="text-muted">
-                Toque num número e escolha abaixo o que ele usa{touch ? ' (o mesmo teclado do canto da tela)' : ' (teclas 1 a 9)'}. Depois de escolher, passa para o próximo.
+                Toque num número e escolha abaixo o que ele usa{touch ? ' (no mesmo lugar em que fica na tela)' : ' (teclas 1 a 9)'}. Depois de escolher, passa para o próximo.
               </p>
               <p className="mt-1 truncate">
                 Atalho <b className="text-gold-light">{sel + 1}</b>: <span data-testid="hotbar-current">{current?.name ?? 'Vazio'}</span>
@@ -116,6 +135,7 @@ export function HotbarPanel({ onClose }: { onClose: () => void }) {
             </div>
           </div>
         </div>
+        {touch && <HotbarLayoutChoice />}
         <h3 className="mb-1 mt-3 text-[13px] text-gold">Magias</h3>
         <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
           {spells.map((s) => (

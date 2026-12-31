@@ -24,6 +24,7 @@ const boladex: HeroDef = {
     sell: ['Vendido! +{gold} de ouro na bolsa.', 'Negócio fechado. Ilário adora meus despojos.'],
     buy: ['Estoque de poções renovado.', 'Poção nunca é demais.'],
     upgrade: ['Equipamento novo: {item}! Olha que beleza.', 'Agora sim, {item} no corpo!'],
+    forge: ['Mestre Ferraz caprichou: {item}!', 'Valeu juntar material: agora é {item}!', 'Saiu da forja: {item}. Bora testar!'],
     bank: [
       'Guardando um pouco no banco. Tô juntando pra algo melhor.',
       'Banqueira Clara, cuida bem do meu ouro!',

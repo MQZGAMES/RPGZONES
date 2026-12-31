@@ -76,7 +76,7 @@ describe('mundo inicial', () => {
 });
 
 describe('pathfinding e linha de visão', () => {
-  const opts = { width: map.width, height: map.height, passable: (x: number, y: number) => !isSolid(map, x, y), staticFree: (x: number, y: number) => !isSolid(map, x, y) };
+  const opts = { width: map.width, height: map.height, enterCost: (x: number, y: number) => (isSolid(map, x, y) ? -1 : 0), staticFree: (x: number, y: number) => !isSolid(map, x, y) };
   it('encontra caminho do templo até o acampamento goblin', () => {
     const goblin = map.spawns.find((s) => s.monsterId === 'goblin')!;
     const path = findPath(map.playerStart, { x: goblin.x, y: goblin.y }, { ...opts, stopWithin: 2, maxNodes: 20000 });

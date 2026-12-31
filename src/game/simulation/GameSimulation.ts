@@ -38,7 +38,7 @@ import {
 } from '../combat/combat';
 import { castSpell, updateQueuedSpell } from '../abilities/spells';
 import { bankGold, depotDeposit, depotDepositAll, depotWithdraw } from '../economy/depotService';
-import { createMonster, findSpawnCell, updateMonster } from '../ai/monsterAi';
+import { createMonster, findSpawnCell, updateMonsters } from '../ai/monsterAi';
 import {
   chooseDialogOption,
   interactNearest,
@@ -60,6 +60,8 @@ import {
   useItemById,
 } from '../inventory/inventoryService';
 import { buyItem, sellItem, sellAllItems } from '../economy/shopService';
+import { evolveGear } from '../economy/forgeService';
+import type { GearRef, SacrificeRef } from '../../domain/rules/evolve';
 import { refreshStats } from '../progression/progression';
 import { nearestReachable, planWalk } from '../movement/walk';
 import { setSellLock, setStackLock } from '../../domain/rules/economy';
@@ -402,8 +404,7 @@ export class GameSimulation {
         heroFollowTick(w, h);
         this.tickActor(step);
       });
-    const actors = allActors(w);
-    for (const m of w.monsters.values()) updateMonster(w, m, actors);
+    updateMonsters(w);
     updateCityGuards(w);
     updateNpcs(w);
     this.updateRest();
@@ -831,6 +832,13 @@ export class GameSimulation {
   }
   closeMarket(): void {
     this.world.ui.market = null;
+  }
+  closeForge(): void {
+    this.world.ui.forge = null;
+  }
+  /** Evolui uma peça na forja aberta (Normal → Rara → Épica). */
+  evolveGear(target: GearRef, sacrifice?: SacrificeRef): boolean {
+    return evolveGear(this.world, target, sacrifice);
   }
   depotWithdraw(depotIndex: number): boolean {
     return depotWithdraw(this.world, depotIndex);

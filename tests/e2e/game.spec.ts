@@ -357,12 +357,10 @@ test('Boladex: aparece na tela inicial, vive sozinho no mundo e pode ser jogado'
   await createCharacter(page, 'paladin', 'Parceiro');
   type HeroInfo = { id: string; level: number; mode: string; x: number; y: number };
   const heroes = () => page.evaluate(() => (window.__RPGZIM__ as { heroes(): HeroInfo[] }).heroes());
-  expect((await heroes()).map((h) => h.id).sort()).toEqual([
-    'hero:boladex',
-    'hero:distanciado',
-    'hero:maguim',
-    'hero:mano_cura',
-  ]);
+  // os moradores do jogo entram todos, uma vez cada; os quatro primeiros estão entre eles
+  const all = (await heroes()).map((h) => h.id);
+  expect(new Set(all).size).toBe(all.length);
+  expect(all).toEqual(expect.arrayContaining(['hero:boladex', 'hero:distanciado', 'hero:maguim', 'hero:mano_cura']));
   const start = (await heroes()).find((h) => h.id === 'hero:boladex')!;
   // ele sai andando sozinho (decide caçar/passear sem comando do jogador)
   await expect
@@ -386,7 +384,9 @@ test('Boladex: aparece na tela inicial, vive sozinho no mundo e pode ser jogado'
   const ids = (await heroes()).map((h) => h.id);
   expect(ids.filter((id) => id === 'hero:boladex')).toHaveLength(0);
   expect(ids.filter((id) => ['hero:distanciado', 'hero:maguim', 'hero:mano_cura'].includes(id))).toHaveLength(3);
-  expect(ids).toHaveLength(4);
+  expect(new Set(ids).size).toBe(ids.length);
+  // sai o Boladex (agora é o jogador) e entra o Parceiro
+  expect(ids).toHaveLength(all.length);
   expect((await api(page, (a) => a.player())).inventory.length).toBeGreaterThan(0);
 });
 
@@ -399,7 +399,10 @@ test('HUD social: modo de ataque, PK e menu do Boladex com convite para grupo', 
   await expect(page.getByTestId('toggle-pvp')).toHaveAttribute('aria-pressed', 'true');
   // abre o menu do herói pela simulação do toque (a posição na tela varia com o zoom)
   type HeroInfo = { id: string };
-  const id = (await page.evaluate(() => (window.__RPGZIM__ as { heroes(): HeroInfo[] }).heroes()))[0]!.id;
+  const id = 'hero:boladex';
+  await expect
+    .poll(() => page.evaluate(() => (window.__RPGZIM__ as { heroes(): HeroInfo[] }).heroes().map((h) => h.id)))
+    .toContain(id);
   await page.evaluate(
     (hid) => (window.__RPGZIM__ as { openActorMenu(id: string): void }).openActorMenu(hid),
     id,
@@ -412,13 +415,13 @@ test('HUD social: modo de ataque, PK e menu do Boladex com convite para grupo', 
   await page.evaluate(() => (window.__RPGZIM__ as { befriendHeroes(): void }).befriendHeroes());
   await page.getByTestId('actor-invite').click();
   await expect(page.getByTestId('party-panel')).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('party-formation-line').click();
+  await page.getByTestId('party-formation-hold').click();
   await page.getByTestId('party-ff-training').click();
   await page.getByRole('button', { name: 'Fechar' }).first().click();
   await expect(page.getByTestId('party-panel')).toHaveCount(0);
   // o resumo do grupo fica no botão "grupo" do HUD (sem quadro ocupando a tela)
   await page.getByTestId('btn-party').click();
-  await expect(page.getByTestId('party-formation-line')).toHaveClass(/btn-gold/);
+  await expect(page.getByTestId('party-formation-hold')).toHaveClass(/btn-gold/);
   // cada membro: chamar ou ir até ele (o painel fecha e você vai andando)
   await expect(page.getByTestId(`party-call-${id}`)).toBeVisible();
   await api(page, (a) => a.teleport(183, 166));
@@ -675,8 +678,9 @@ test('PK: caveira e PZ lock no HUD, tamanho do nome, balão acima do nome e 9 at
   // folga entre a ponta do balão e o topo do nome (≥ 0: não cobre); null até o balão ser posicionado
   const gap = () =>
     page.evaluate(() => {
-      const a = window.__RPGZIM__ as unknown as { bubbles(): { y: number }[]; nameBox(t: string): Box | null };
-      const b = a.bubbles()[0];
+      const a = window.__RPGZIM__ as unknown as { bubbles(): { text: string; y: number }[]; nameBox(t: string): Box | null };
+      // (os heróis em volta também falam: vale só o balão do jogador)
+      const b = a.bubbles().find((x) => x.text.startsWith('Alguém quer caçar'));
       const n = a.nameBox('Marca');
       return b && n && b.y !== 0 ? n.y + 0.5 - (b.y + 1) : null;
     });
@@ -716,8 +720,9 @@ test('tela inicial: filtro por nome e vocação, ordem por nível; criar persona
 test('loja: filtros por categoria e "Posso usar", ordem por nível; atalhos: os 9 espaços visíveis', async ({ page }, info) => {
   await createCharacter(page, 'paladin', 'Filtradora');
   await api(page, (a) => a.teleport(165, 152));
-  await page.keyboard.press('KeyE').catch(() => undefined);
-  if (info.project.name === 'mobile') await page.getByTestId('interact-button').tap().catch(() => undefined);
+  // one way in per device: the open dialog covers the button, so a tap after the key would never land
+  if (info.project.name === 'mobile') await page.getByTestId('interact-button').tap();
+  else await page.keyboard.press('KeyE');
   await expect(page.getByTestId('npc-dialog')).toBeVisible();
   await page.getByRole('button', { name: 'Ver mercadorias' }).click();
   await expect(page.getByTestId('shop-filters')).toBeVisible();
