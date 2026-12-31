@@ -134,16 +134,20 @@ describe('ordem de atacar um personagem', () => {
     expect(said.at(-1)).toContain('é do seu grupo');
   });
 
-  it('quem tem mortes injustas demais recusa e avisa; o resto ataca', () => {
-    const { sim, w, team, foe, said } = scene();
-    const h = team[1]!;
-    w.social.unjust.set(h.id, [w.now, w.now, w.now, w.now]);
-    sim.setTarget(foe.id);
-    expect(sim.partyOrder('attack')).toBe(true);
-    expect(h.brain.order ?? null).toBeNull();
-    expect(said.some((t) => t.startsWith(h.character.name) && t.includes('só se defende'))).toBe(true);
-    expect(team[0]!.brain.order?.kind).toBe('attack');
-  });
+  for (const how of ['ordem', 'seguindo o seu alvo'] as const)
+    it(`no seu time, ataca mesmo com mais de 4 mortes injustas (${how})`, () => {
+      const { sim, w, team, foe, casts, hits } = scene();
+      for (const h of team) w.social.unjust.set(h.id, Array.from({ length: 6 }, () => w.now));
+      if (how === 'ordem') {
+        w.ui.selectedActor = foe.id;
+        expect(sim.partyOrder('attack')).toBe(true);
+      } else sim.setTarget(foe.id);
+      advance(sim, 10000, 50);
+      for (const h of team) {
+        expect(hits[h.id] ?? 0, h.character.name).toBeGreaterThan(0);
+        expect(casts[h.id] ?? 0, h.character.name).toBeGreaterThanOrEqual(3);
+      }
+    });
 
   it('sem poção e quase morto, foge em vez de cumprir a ordem', () => {
     const { sim, team, foe } = scene();

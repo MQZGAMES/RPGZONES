@@ -175,7 +175,8 @@ export function endRevenge(w: World, h: HeroEntity, foe: PlayerEntity, won: bool
 }
 
 /**
- * Com 4 mortes injustas (a caveira vermelha + 1) ele para de ser agressivo: só ataca quem o atacou (legítima defesa).
+ * Com 4 mortes injustas (a caveira vermelha + 1) ele para de ser agressivo por conta própria: só ataca quem o atacou
+ * (legítima defesa). No seu time isso não vale: ele ataca o seu alvo e cumpre a sua ordem (ver follow e orders).
  */
 export function pacifist(w: World, h: HeroEntity): boolean {
   return unjustKills(w, h) >= UNJUST_KILLS_FOR_RED + 1;
@@ -184,8 +185,10 @@ export function pacifist(w: World, h: HeroEntity): boolean {
 export function startPk(w: World, h: HeroEntity, targetId: string, why: 'greed' | 'revenge' | 'war'): boolean {
   const victim = actorById(w, targetId);
   if (!victim) return false;
-  // quem já passou da caveira vermelha só revida
-  if (pacifist(w, h) && !attackedRecently(w, targetId, h.id, 30000)) return false;
+  // quem já passou da caveira vermelha só revida, a não ser que você mande
+  const o = h.brain.order;
+  const ordered = o?.kind === 'attack' && o.targetId === targetId;
+  if (!ordered && pacifist(w, h) && !attackedRecently(w, targetId, h.id, 30000)) return false;
   h.brain.pkWhy = why;
   setMode(w, h, 'pk');
   // larga a rota de antes (ida à caça, à vila...): senão ele segue andando para lá no meio da briga
