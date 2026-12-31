@@ -720,8 +720,9 @@ test('tela inicial: filtro por nome e vocação, ordem por nível; criar persona
 test('loja: filtros por categoria e "Posso usar", ordem por nível; atalhos: os 9 espaços visíveis', async ({ page }, info) => {
   await createCharacter(page, 'paladin', 'Filtradora');
   await api(page, (a) => a.teleport(165, 152));
-  await page.keyboard.press('KeyE').catch(() => undefined);
-  if (info.project.name === 'mobile') await page.getByTestId('interact-button').tap().catch(() => undefined);
+  // one way in per device: the open dialog covers the button, so a tap after the key would never land
+  if (info.project.name === 'mobile') await page.getByTestId('interact-button').tap();
+  else await page.keyboard.press('KeyE');
   await expect(page.getByTestId('npc-dialog')).toBeVisible();
   await page.getByRole('button', { name: 'Ver mercadorias' }).click();
   await expect(page.getByTestId('shop-filters')).toBeVisible();
