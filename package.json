@@ -17,8 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build",
-    "deploy": "npm run build && node scripts/deploy.mjs"
+    "check": "node scripts/check.mjs",
+    "deploy": "npm run check && npm run build && node scripts/deploy.mjs"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "5.2.7",

@@ -14,24 +14,20 @@ import type { VocationId } from '../../src/domain/value-objects/ids';
 
 const D = GAME_DATA;
 const VOCS: VocationId[] = ['knight', 'paladin', 'sorcerer', 'druid'];
-const LEVELS = [1, 3, 5, 8, 10, 12, 15, 18, 20];
-
-/** Progressão típica de skills por nível (estimativa de caça contínua; ver docs/BALANCE.md). */
-function skillsAt(voc: VocationId, L: number) {
-  const n = L - 1;
-  const main = Math.round(10 + 2 * n);
-  const base = { sword: 10, axe: 10, club: 10, distance: 10, shielding: 10, magic: 0 };
-  if (voc === 'knight') return { ...base, sword: main, axe: main, club: main, shielding: Math.round(10 + 1.8 * n), magic: Math.round(0.2 * n) };
-  if (voc === 'paladin') return { ...base, distance: main, shielding: Math.round(10 + 0.8 * n), magic: Math.round(0.5 * n) };
-  return { ...base, shielding: Math.round(10 + 0.3 * n), magic: Math.round(1.3 * n) };
-}
+const LEVELS = [1, 5, 10, 15, 20, 30, 45, 60, 80];
 
 /** Escolhe por slot o item de maior "pontuação" que a vocação pode usar neste nível. */
 function bestGear(voc: VocationId, L: number): Partial<Record<EquipSlot, string>> {
-  const allowed = Object.values(D.items).filter((i) => i.slot && (!i.vocations || i.vocations.includes(voc)) && (i.minLevel ?? 1) <= L);
+  // só peças Normais: é o que qualquer um compra na loja
+  const allowed = Object.values(D.items).filter((i) => i.slot && (i.quality ?? 'normal') === 'normal' && (!i.vocations || i.vocations.includes(voc)) && (i.minLevel ?? 1) <= L);
   const pick = (slot: EquipSlot, score: (i: ItemDef) => number, filter: (i: ItemDef) => boolean = () => true) =>
     allowed.filter((i) => i.slot === slot && filter(i)).sort((a, b) => score(b) - score(a))[0]?.id;
-  const def = (i: ItemDef) => (i.armor ?? 0) * 10 + (i.defense ?? 0) * 10 + (i.bonuses?.maxHealth ?? 0) + (i.bonuses?.maxMana ?? 0) * (voc === 'sorcerer' || voc === 'druid' ? 3 : 0.2) + (i.bonuses?.magicLevel ?? 0) * (voc === 'sorcerer' || voc === 'druid' ? 40 : 0) + (i.bonuses?.speed ?? 0) * 10 + Object.values(i.bonuses?.skills ?? {}).reduce((s, v) => s + (v ?? 0), 0) * 8;
+  const mage = voc === 'sorcerer' || voc === 'druid';
+  const def = (i: ItemDef) => {
+    const x = i.bonuses ?? {};
+    const main = (mage ? (x.power ?? 0) : (x.attack ?? 0)) * 20 + (x.crit ?? 0) * 15;
+    return (i.armor ?? 0) * 10 + (i.defense ?? 0) * 10 + (x.block ?? 0) * 8 + main + (x.maxHealth ?? 0) + (x.maxMana ?? 0) * (mage ? 3 : 0.2) + (x.speed ?? 0) * 10;
+  };
   const g: Partial<Record<EquipSlot, string>> = {};
   if (voc === 'knight') g.mainHand = pick('mainHand', (i) => i.weapon!.attack, (i) => i.weapon?.kind === 'melee' && !i.twoHanded);
   if (voc === 'paladin') g.mainHand = pick('mainHand', (i) => i.weapon!.attack, (i) => i.weapon?.kind === 'distance' && !!i.twoHanded);
@@ -45,8 +41,6 @@ function bestGear(voc: VocationId, L: number): Partial<Record<EquipSlot, string>
 function profile(voc: VocationId, L: number): { c: CharacterState; s: DerivedStats; gear: Partial<Record<EquipSlot, string>> } {
   const c = createCharacter(D, { id: 'x', name: 'Teste', vocation: voc, now: 0, position: { x: 0, y: 0 } });
   c.level = L;
-  const sk = skillsAt(voc, L);
-  for (const [k, v] of Object.entries(sk)) c.skills[k as keyof typeof sk].level = v;
   const gear = bestGear(voc, L);
   c.equipment = {};
   for (const [slot, id] of Object.entries(gear)) if (id) c.equipment[slot as EquipSlot] = { itemId: id, count: 1 };
@@ -62,7 +56,7 @@ function autoAttackDps(voc: VocationId, c: CharacterState, s: DerivedStats, m: M
   const v = D.vocations[voc];
   const w = s.weapon;
   if (w.kind === 'wand') {
-    const raw = (avg(w.damage as [number, number]) + s.magicLevel * 0.5) * v.damage.magic;
+    const raw = (avg(w.damage as [number, number]) + s.magicPower * 0.5) * v.damage.magic;
     const res = m.resistances?.[w.element] ?? 1;
     return { dps: (raw * res) / (s.attackIntervalMs / 1000), manaPerSec: (w.manaCost ?? 0) / (s.attackIntervalMs / 1000) };
   }
@@ -78,7 +72,7 @@ function autoAttackDps(voc: VocationId, c: CharacterState, s: DerivedStats, m: M
 function spellAvg(sp: SpellDef, voc: VocationId, c: CharacterState, s: DerivedStats, m: MonsterDef | null): number {
   const v = D.vocations[voc];
   const f = sp.formula!;
-  const power = f.kind === 'magic' ? s.magicLevel : f.kind === 'distance' ? s.skills.distance : s.skills[s.weapon.skill === 'magic' ? 'club' : s.weapon.skill];
+  const power = f.kind === 'magic' ? s.magicPower : f.kind === 'distance' ? s.skills.distance : s.skills[s.weapon.skill === 'magic' ? 'club' : s.weapon.skill];
   const mod = sp.effect === 'heal' ? v.damage.healing : f.kind === 'magic' ? v.damage.magic : f.kind === 'distance' ? v.damage.distance : v.damage.melee;
   const r = spellRange(f, { level: c.level, power, weaponAttack: sp.effect === 'heal' ? 0 : s.weapon.attack }, mod);
   if (!m) return avg(r);
@@ -86,7 +80,7 @@ function spellAvg(sp: SpellDef, voc: VocationId, c: CharacterState, s: DerivedSt
   return raw * (m.resistances?.[sp.element] ?? 1);
 }
 
-const usable = (sp: SpellDef, voc: VocationId, c: CharacterState, s: DerivedStats) => sp.vocations.includes(voc) && c.level >= sp.minLevel && s.magicLevel >= sp.minMagicLevel;
+const usable = (sp: SpellDef, voc: VocationId, c: CharacterState, s: DerivedStats) => sp.vocations.includes(voc) && c.level >= sp.minLevel && s.magicPower >= sp.minMagicLevel;
 
 function manaRegenPerSec(voc: VocationId, L: number) {
   const v = D.vocations[voc];
@@ -109,10 +103,10 @@ function incomingDps(s: DerivedStats, m: MonsterDef): number {
   return raw / (a.intervalMs / 1000);
 }
 
-/** Monstro de referência para cada faixa de nível. */
+/** Monstro de referência: o comum (não chefe) de nível mais alto que não passa do nível do personagem. */
 function refMonster(L: number): MonsterDef {
-  const id = L <= 2 ? 'slime' : L <= 4 ? 'boar' : L <= 6 ? 'goblin' : L <= 9 ? 'wolf' : L <= 11 ? 'spider' : L <= 14 ? 'skeleton' : 'goblin_chief';
-  return D.monsters[id]!;
+  const common = Object.values(D.monsters).filter((m) => !m.elite && m.level !== undefined);
+  return common.filter((m) => m.level! <= L).sort((a, b) => b.level! - a.level!)[0] ?? common.sort((a, b) => a.level! - b.level!)[0]!;
 }
 
 test('relatório de balanceamento', () => {
@@ -155,8 +149,8 @@ test('relatório de balanceamento', () => {
     '# Relatório de balanceamento (gerado)',
     '',
     'Gerado por `tests/tools/balance-report.test.ts` (`npm run art:world`). Usa as fórmulas reais do jogo, o melhor',
-    'equipamento disponível para cada vocação no nível e uma progressão típica de skills (skill principal = 10 + 2 por nível;',
-    'Magic Level de magos = 1,3 por nível). É uma estimativa para comparar vocações, não uma simulação de caça.',
+    'equipamento Normal (o da loja) que cada vocação pode usar no nível. Os atributos vêm só do equipamento.',
+    'É uma estimativa para comparar vocações, não uma simulação de caça.',
     '',
     '- **DPS auto**: só o ataque automático. **DPS regen**: auto + magias de alvo limitadas pela regeneração de mana.',
     '- **DPS máx.**: auto + todas as magias de alvo em recarga (bebendo poções de mana).',
