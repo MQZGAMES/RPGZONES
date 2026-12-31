@@ -54,6 +54,11 @@ npm run test:e2e     # fluxos no navegador (Playwright, usa o Chrome instalado)
   quando dá, monstros). *Mundo inteiro* / *Aproximar*.
 - **Personagens online** (botão de pessoas ou tecla O): quem está no mundo, onde e fazendo o quê; **+ Grupo** chama
   para o grupo na hora e a pessoa vem andando até você (aparece no mini mapa).
+- **Assistir e controlar outro personagem**: em *Personagens online*, o **olho** leva a tela até o personagem e ela
+  acompanha o que ele faz (vida, mana, atividade e lugar no topo; setas passam para o anterior e o próximo). O seu
+  personagem espera parado, e um aviso aparece se ele levar dano. Tocar no nome dele, na lista ou no topo, abre o
+  **Perfil** com *Controlar personagem*: você passa a jogar com ele, com a mochila, os atalhos e o grupo dele, e a IA
+  assume o seu anterior de onde ele estava. Dá para voltar do mesmo jeito. *Esc* ou *Voltar* para de assistir.
 - **Segurar o atalho repete** a magia/item/poção a cada recarga (sem ficar clicando); soltar encerra na hora e cancela
   a magia que estava na fila. No celular, o toque **nos vãos entre os atalhos aciona a grade** (nunca anda pelo mapa) e
   o **joystick fica por cima de todo o HUD**.
