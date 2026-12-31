@@ -32,6 +32,10 @@ export interface UiLocalState {
   touch: boolean;
   /** Personagem (herói) tocado: abre o menu com conversar, grupo e atacar. */
   actorMenu: string | null;
+  /** Personagem que você está assistindo (id), ou null jogando com o seu. */
+  watching: string | null;
+  /** Perfil aberto (id do personagem). */
+  profile: string | null;
   /** Bestiário: criatura ou item a mostrar ao abrir (ex.: tocado na forja, na mochila ou num material). */
   bestiaryRef: BestiaryRef | null;
   /** Painel de controle do grupo aberto. */
@@ -61,7 +65,7 @@ export class Store<T> {
 }
 
 export function createLocalStore(touch: boolean): Store<UiLocalState> {
-  return new Store<UiLocalState>({ panel: null, messages: [], banner: null, levelUp: null, pkToast: null, ready: false, saving: false, lastSaved: null, fps: 0, touch, actorMenu: null, bestiaryRef: null, partyPanel: false, offline: [] });
+  return new Store<UiLocalState>({ panel: null, messages: [], banner: null, levelUp: null, pkToast: null, ready: false, saving: false, lastSaved: null, fps: 0, touch, actorMenu: null, watching: null, profile: null, bestiaryRef: null, partyPanel: false, offline: [] });
 }
 
 export function createSnapshotStore(initial: UiSnapshot): Store<UiSnapshot> {

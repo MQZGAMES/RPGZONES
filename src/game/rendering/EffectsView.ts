@@ -312,7 +312,7 @@ export class EffectsView {
 
   private onDamage(e: GameEventMap['damage']): void {
     if (!this.onScreen(e.position)) return;
-    const isPlayer = e.targetId === this.session.sim.world.human.id;
+    const isPlayer = e.targetId === this.session.viewed.id;
     const v = this.vis(e.targetId);
     const x = v ? v.container.x : tileCenter(e.position).x;
     const y = v ? v.container.y - v.height + 6 : tileCenter(e.position).y - 12;
@@ -425,10 +425,10 @@ export class EffectsView {
     if (this.audible(targetId)) this.session.audio.play('buff');
   }
 
-  /** Sons de outros personagens só tocam quando estão perto do jogador. */
+  /** Sons de outros personagens só tocam quando estão perto de quem está na tela (você ou quem você assiste). */
   private audible(entityId: string | null | undefined, pos?: TilePos): boolean {
     const w = this.session.sim.world;
-    const p = w.human;
+    const p = this.session.viewed;
     if (!entityId || entityId === p.id) return true;
     const e = w.heroes.get(entityId) ?? w.monsters.get(entityId);
     const at = e ?? pos;
@@ -549,7 +549,7 @@ export class EffectsView {
   update(now: number): void {
     const w = this.session.sim.world;
     // mira segue o alvo
-    const tid = w.player.targetId;
+    const tid = this.session.viewed.targetId;
     const tv = tid ? this.vis(tid) : undefined;
     if (tv && tv.container.visible) {
       this.target

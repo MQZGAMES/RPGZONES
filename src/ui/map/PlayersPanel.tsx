@@ -1,11 +1,11 @@
 // Personagens: quem está no mundo, em pausa ou fora do jogo, numa lista enxuta (nome, vocação e nível) com busca —
-// cabe uma lista grande. O que cada um está fazendo aparece ao tocar nele no mapa.
+// cabe uma lista grande. O olho assiste o personagem jogar; tocar no nome abre o perfil dele, com a opção de controlar.
 // "Chamar para o grupo" convida na hora; quem entra no grupo vem andando até você (aparece no mini mapa).
 // Todo personagem salvo pode ser logado (entra jogando sozinho, com a IA da vocação e do nível dele) ou deslogado.
 import { useState, type ReactNode } from 'react';
 import { useLocal, useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
 import { VOCATION_IDS, type VocationId } from '../../domain/value-objects/ids';
-import { Panel, PixelButton, SpriteFrame } from '../common/primitives';
+import { ItemIcon, Panel, PixelButton, SpriteFrame, TapButton } from '../common/primitives';
 
 const VOCATION_NAME: Record<VocationId, string> = {
   knight: 'Knight',
@@ -107,7 +107,7 @@ function CreateHeroForm() {
 /** Busca sem acento e sem maiúsculas ("joao" acha "João"). */
 const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** Linha enxuta: ponto de status, nome, vocação e nível; as ações ficam à direita. */
+/** Linha enxuta: ponto de status, nome e, embaixo, vocação e nível; as ações ficam à direita. Tocar no nome abre o perfil. */
 function Row({
   dot,
   name,
@@ -116,6 +116,7 @@ function Row({
   nameClass = 'text-parchment',
   dim = false,
   testId,
+  onOpen,
   children,
 }: {
   dot: string;
@@ -125,19 +126,38 @@ function Row({
   nameClass?: string;
   dim?: boolean;
   testId: string;
+  onOpen?: () => void;
   children?: ReactNode;
 }) {
+  const who = (
+    <>
+      <b className={`block truncate leading-tight ${nameClass}`} title={name}>
+        {name}
+      </b>
+      <span className="block truncate text-[11px] leading-tight text-muted">
+        {vocation} · <span className="text-gold-light">nv {level}</span>
+      </span>
+    </>
+  );
   return (
     <div
       className={`frame-slot flex min-h-[34px] items-center gap-2 !border-[5px] px-1 text-[12px] ${dim ? 'opacity-80' : ''}`}
       data-testid={testId}
     >
       <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
-      <b className={`min-w-0 flex-1 truncate ${nameClass}`} title={name}>
-        {name}
-      </b>
-      <span className="shrink-0 text-[11px] text-muted">{vocation}</span>
-      <span className="w-10 shrink-0 text-right text-gold-light">nv {level}</span>
+      {onOpen ? (
+        <TapButton
+          className="min-w-0 flex-1 py-[2px] text-left active:brightness-125"
+          onTap={onOpen}
+          aria-label={`Perfil de ${name}`}
+          title={`Abrir o perfil de ${name}`}
+          data-testid={`${testId}-open`}
+        >
+          {who}
+        </TapButton>
+      ) : (
+        <div className="min-w-0 flex-1 py-[2px]">{who}</div>
+      )}
       {children && <div className="flex shrink-0 gap-1">{children}</div>}
     </div>
   );
@@ -149,6 +169,8 @@ export function PlayersPanel({ onClose }: { onClose: () => void }) {
   const session = useSession();
   const heroes = useSnap((s) => s.heroes);
   const me = useSnap((s) => ({ name: s.player.name, vocation: s.player.vocation, level: s.player.level }));
+  const meDead = useSnap((s) => s.player.dead);
+  const watching = useLocal((s) => s.watching);
   const offline = useLocal((s) => s.offline);
   const resting = useSnap((s) => s.resting);
   const guildWar = useSnap((s) => s.war.mode === 'guilds');
@@ -166,7 +188,8 @@ export function PlayersPanel({ onClose }: { onClose: () => void }) {
       <div data-testid="players-panel">
         <p className="text-[12px] text-muted">
           {heroes.length + 1} no mundo · {resting.length} em pausa · {offline.length} fora. Logado, o
-          personagem joga sozinho com a IA; toque nele no mapa para ver o que está fazendo.
+          personagem joga sozinho com a IA. Toque no olho para assistir e no nome para ver o perfil e assumir o
+          controle.
         </p>
         <CreateHeroForm />
         <input
@@ -197,7 +220,19 @@ export function PlayersPanel({ onClose }: { onClose: () => void }) {
               level={h.level}
               nameClass={h.inParty ? 'text-[#7fd8ff]' : 'text-[#8ff0b0]'}
               testId={`player-row-${h.id}`}
+              onOpen={() => session.openProfile(h.id)}
             >
+              <PixelButton
+                variant={watching === h.id ? 'gold' : undefined}
+                className="flex h-[32px] w-[38px] shrink-0 items-center justify-center !border-[5px]"
+                disabled={meDead}
+                ariaLabel={`Assistir ${h.name}`}
+                title={`Assistir ${h.name} jogando`}
+                onClick={() => session.watch(h.id)}
+                data-testid={`player-watch-${h.id}`}
+              >
+                <ItemIcon icon="ui_eye" size={18} />
+              </PixelButton>
               <PixelButton
                 className={ACT}
                 disabled={h.dead}

@@ -532,7 +532,13 @@ export function ActorMenu() {
       aria-label={hero.name}
       data-testid="actor-menu"
     >
-      <div className="w-[118px] min-w-0">
+      <TapButton
+        className="w-[104px] min-w-0 text-left active:brightness-125"
+        aria-label={`Perfil de ${hero.name}`}
+        title="Abrir perfil"
+        onTap={() => session.openProfile(hero.id)}
+        data-testid="actor-profile"
+      >
         <div className="flex items-center gap-1 truncate">
           {hero.isLeader && <ItemIcon icon="ui_crown" size={11} />}
           {hero.skull && (
@@ -544,7 +550,13 @@ export function ActorMenu() {
           {hero.vocationName} nv {hero.level} · {hero.persona} · {hero.dead ? 'morto' : hero.activity}
         </div>
         <Bar className="mt-[2px]" value={hero.hp} max={hero.maxHp} color="var(--color-heal)" height={3} />
-      </div>
+      </TapButton>
+      <MiniAction
+        icon="ui_eye"
+        label={`Assistir ${hero.name}`}
+        onClick={() => session.watch(hero.id)}
+        testId="actor-watch"
+      />
       {canInvite && (
         <MiniAction
           icon="ui_party"

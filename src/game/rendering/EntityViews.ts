@@ -300,7 +300,7 @@ export class CreatureView {
 }
 
 export class EntityViews {
-  readonly player: CreatureView;
+  private controlled: CreatureView;
   readonly monsters = new Map<string, CreatureView>();
   readonly npcs = new Map<string, CreatureView>();
   /** Heróis (personagens-jogadores com vida própria): nome em verde para diferenciar dos NPCs. */
@@ -313,10 +313,23 @@ export class EntityViews {
     // os ícones ao lado do nome (escudo, caveira) são reduzidos com filtro suave, como o texto (0 = LINEAR)
     scene.textures.get('icons').setFilter(0);
     const p = world.player;
-    this.player = new CreatureView(scene, p.id, p.character.vocation, 'humanoid', 's', 1);
+    this.controlled = new CreatureView(scene, p.id, p.character.vocation, 'humanoid', 's', 1);
     // as criaturas ganham desenho, nome e barra só quando aparecem na tela pela primeira vez (ver sync): são mais de mil
     // no mundo, e criar todas na largada custava tempo de carga e memória (cada nome é uma textura)
     for (const n of world.npcs.values()) this.addNpc(n);
+  }
+
+  /** Desenho de quem a pessoa controla. Ao assumir outro personagem, os desenhos trocam de papel (ninguém é recriado). */
+  get player(): CreatureView {
+    const h = this.world.human;
+    if (h.id !== this.controlled.id) {
+      this.heroes.set(this.controlled.id, this.controlled);
+      this.controlled =
+        this.heroes.get(h.id) ?? new CreatureView(this.scene, h.id, h.character.vocation, 'humanoid', 's', 1);
+      this.heroes.delete(h.id);
+      this.controlled.container.setVisible(true);
+    }
+    return this.controlled;
   }
 
   addMonster(m: MonsterEntity): CreatureView {
