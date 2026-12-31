@@ -18,6 +18,8 @@ export interface UiState {
   depot: { npcId: string } | null;
   /** Mercado aberto junto ao corretor (ao lado da banqueira). */
   market?: { npcId: string } | null;
+  /** Forja aberta junto ao ferreiro (evolução de equipamentos). */
+  forge?: { npcId: string } | null;
   lootId: string | null;
   regionId: string | null;
   buildingId: string | null;
@@ -95,6 +97,14 @@ export function allActors(w: World): PlayerEntity[] {
 export function nextId(w: World, prefix: string): string {
   w.seq += 1;
   return `${prefix}${w.seq}`;
+}
+
+/** Fecha as janelas de NPC (loja, banco, mercado, forja); o diálogo e o loot ficam como estão. */
+export function closeNpcWindows(w: World): void {
+  w.ui.shop = null;
+  w.ui.depot = null;
+  w.ui.market = null;
+  w.ui.forge = null;
 }
 
 export function message(w: World, text: string, kind: MessageKind = 'info'): void {

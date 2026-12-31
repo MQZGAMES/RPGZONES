@@ -1,5 +1,5 @@
 // Mutable state of a hero mind: what they are doing, remember and want.
-import type { HeroLineKey } from '../../../domain/entities/definitions';
+import type { EquipSlot, HeroLineKey } from '../../../domain/entities/definitions';
 import { setTarget } from '../../combat/combat';
 import type { HeroEntity } from '../../entities/types';
 import type { World } from '../../simulation/World';
@@ -148,6 +148,8 @@ export interface HeroBrainState {
   /** Meta de equipamento: o próximo item que vale juntar dinheiro (não gasta em coisa pior no caminho). */
   goal: { itemId: string; price: number } | null;
   nextGoalAt: number;
+  /** Peça vestida que ele quer evoluir na forja (guarda os materiais dela) e quando rever o plano. */
+  forge: { plan: { slot: EquipSlot; itemId: string } | null; nextAt: number };
   /** Jogadores perigosos (mataram ou atacaram ele ou um colega): até quando evita/desconfia de cada um. */
   dangerous: Record<string, number>;
   nextDangerAt: number;
@@ -305,6 +307,7 @@ export function newHeroBrain(): HeroBrainState {
     manaLog: [],
     goal: null,
     nextGoalAt: 0,
+    forge: { plan: null, nextAt: 0 },
     dangerous: {},
     nextDangerAt: 0,
     nextHelpCallAt: 0,

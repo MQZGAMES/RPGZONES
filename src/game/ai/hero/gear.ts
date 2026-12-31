@@ -7,6 +7,7 @@ import type { HeroEntity } from '../../entities/types';
 import { equipItem } from '../../inventory/inventoryService';
 import type { World } from '../../simulation/World';
 import { keepGold } from './decide';
+import { forgeReserve } from './forge';
 import { redCautious } from './supplies';
 import { heroSay } from './voice';
 
@@ -26,6 +27,7 @@ export function weaponFits(w: World, h: HeroEntity, def: ItemDef): boolean {
 /** Valor do que a mochila renderia vendendo nas lojas (melhor preço de cada item). */
 export function lootValue(w: World, h: HeroEntity): number {
   let total = 0;
+  const reserved = new Set<string>();
   for (const st of h.character.inventory) {
     const def = st && w.data.items[st.itemId];
     // poções e a munição que ele mesmo usa não são "loot para vender"
@@ -35,6 +37,11 @@ export function lootValue(w: World, h: HeroEntity): number {
       ...Object.values(w.data.shops).map((s) => s.buys.find((o) => o.itemId === st.itemId)?.price ?? 0),
     );
     total += best * st.count;
+    // (os materiais guardados para a forja não são dinheiro)
+    if (def.type === 'loot' && !reserved.has(st.itemId)) {
+      reserved.add(st.itemId);
+      total -= best * Math.min(forgeReserve(w, h, st.itemId), countItem(h.character.inventory, st.itemId));
+    }
   }
   return total;
 }
@@ -101,6 +108,9 @@ export function sellable(w: World, h: HeroEntity, itemId: string, includeDepot =
   const def = w.data.items[itemId];
   // munição só é guardada por quem a usa (o Knight vende as flechas que caem dos goblins)
   if (!def || def.type === 'potion') return false;
+  // guardado para evoluir uma peça na forja
+  const keep = forgeReserve(w, h, itemId);
+  if (keep && countItem(c.inventory, itemId) + (includeDepot ? countItem(c.depot, itemId) : 0) <= keep) return false;
   if (
     def.slot &&
     (def.minLevel ?? 1) > c.level &&

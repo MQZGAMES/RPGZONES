@@ -10,10 +10,11 @@ import type { HeroEntity } from '../../entities/types';
 import { chooseDialogOption, interactWith } from '../../interaction/interaction';
 import { equipItem } from '../../inventory/inventoryService';
 import { isMoving } from '../../movement/movement';
-import type { World } from '../../simulation/World';
+import { closeNpcWindows, type World } from '../../simulation/World';
 import { partyOf } from '../../social/social';
 import { isRanged } from '../heroRoles';
 import { keepGold } from './decide';
+import { forgeReady, isForge, spareCount, visitForge } from './forge';
 import { bestUpgrade, dropJunk, goalOffer, lootValue, nextUpgrade, sellable } from './gear';
 import { startHunt } from './hunt';
 import { goodStock, marketErrands, marketing, sellSmallPotions, worthMarket } from './market';
@@ -88,7 +89,8 @@ export function planTown(w: World, h: HeroEntity, only?: TownStep[], then: HeroM
         !!manaGoal(w, h) && manaStock(w, h) < manaGoal(w, h) * 0.5 && c.gold + earn + c.bankGold >= 45 * 4;
       const potions = (wantPotions || wantMana) && sellsPotions(w, shop);
       const upgrades = !!up && up.shopId === shop.id;
-      if (sells || potions || upgrades)
+      const forge = isForge(npc) && forgeReady(w, h);
+      if (sells || potions || upgrades || forge)
         steps.push({ kind: 'shop', npcId: npc.id, buyPotions: potions, upgrades });
     }
     // caminho mais curto entre as paradas (a partir de onde está)
@@ -173,9 +175,7 @@ export function town(w: World, h: HeroEntity): void {
     b.nextTownAt = w.now + (manaGoal(w, h) ? 5 : 7) * 60000;
     b.prepare = false;
     dropJunk(w, h);
-    w.ui.shop = null;
-    w.ui.depot = null;
-    w.ui.market = null;
+    closeNpcWindows(w);
     w.ui.dialog = null;
     const after = b.after;
     b.after = 'decide';
@@ -190,9 +190,7 @@ export function town(w: World, h: HeroEntity): void {
     b.failures = 0;
     b.town.shift();
     b.stepStartedAt = w.now;
-    w.ui.shop = null;
-    w.ui.depot = null;
-    w.ui.market = null;
+    closeNpcWindows(w);
     w.ui.dialog = null;
   };
   // cada etapa tem um limite de tempo (caminho bloqueado, NPC ocupado...)
@@ -254,7 +252,7 @@ export function shopping(w: World, h: HeroEntity, step: Extract<TownStep, { kind
   let earned = 0;
   const marketAhead = h.brain.town.slice(1).some((st) => st.kind === 'market');
   for (const o of shop.buys) {
-    const n = countItem(c.inventory, o.itemId);
+    const n = spareCount(w, h, o.itemId); // (sem os materiais que ele junta para a forja)
     if (!n || !sellable(w, h, o.itemId)) continue;
     if (marketAhead && worthMarket(w, h, o.itemId)) continue; // vai ser anunciado no mercado
     if (later.some((sh) => (sh.buys.find((b2) => b2.itemId === o.itemId)?.price ?? 0) > o.price)) continue;
@@ -364,6 +362,9 @@ export function shopping(w: World, h: HeroEntity, step: Extract<TownStep, { kind
       if (savingForGoal(h)) break; // juntando para a meta: no máximo uma compra pequena por viagem
     }
   }
+  // com as poções pagas, o ferreiro evolui a peça planejada
+  const smith = w.npcs.get(step.npcId);
+  if (smith) visitForge(w, h, smith);
 }
 
 function banking(w: World, h: HeroEntity, op: 'withdraw' | 'deposit' | 'settle', ticket?: number): void {

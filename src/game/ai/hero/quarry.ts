@@ -10,6 +10,7 @@ import { isRanged } from '../heroRoles';
 import { personaOf } from '../heroTactics';
 import { alliesAround, alliesNear, fightMargin, RISKY_MARGIN, SAFE_MARGIN, xpPerMinute } from '../heroThreat';
 import { tuning } from './decide';
+import { wantsMaterialFrom } from './forge';
 import { crowdNear, inTown, strongerPlayerNear } from './moves';
 import {
   groupHasHealer,
@@ -158,6 +159,8 @@ function scoreQuarries(w: World, h: HeroEntity, explore = false): QuarryScore[] 
       score *= 1.15;
     // grupo de 3+: vai para as áreas mais difíceis (presa acima do nível dele rende mais XP por abate e o grupo aguenta)
     if (alliesNear(w, h) >= 2) score *= 1 + 0.04 * Math.max(-8, Math.min(12, min - h.character.level));
+    // solta o material que falta para evoluir uma peça: entre caças parecidas, prefere esta
+    if (wantsMaterialFrom(w, h, id)) score *= 1.15;
     if (explore && !st) score *= 2.5; // vontade de conhecer uma área nova
     // caveira vermelha depois de morrer: longe de gente (aglomeração) e, mais ainda, de quem tem nível mais alto
     if (cautious) {

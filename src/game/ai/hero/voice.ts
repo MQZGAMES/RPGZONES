@@ -79,7 +79,7 @@ export function heroSay(
  * e respostas ao jogador não entram aqui e saem sempre.
  */
 const SMALL_TALK = new Set<HeroLineKey>([
-  'hunt', 'town', 'sell', 'buy', 'upgrade', 'bank', 'train', 'trainDone', 'skillUp', 'kill', 'idle', 'explore', 'comment',
+  'hunt', 'town', 'sell', 'buy', 'upgrade', 'forge', 'bank', 'train', 'trainDone', 'skillUp', 'kill', 'idle', 'explore', 'comment',
   'invite', 'inviteAccept', 'inviteDecline', 'goal', 'supplyRun', 'greetPlayer', 'greetHero', 'replyHero', 'lfg', 'tradeBuy', 'tradeSell', 'tired',
 ]);
 /** Quem está a até tantos tiles ouve; no máximo 2 falas de conversa fiada nesse tempo. */
