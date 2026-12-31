@@ -1415,6 +1415,19 @@ const UI: [string, (c: PixelCanvas) => void][] = [
     },
   ],
   [
+    // olho (assistir outro personagem)
+    'eye',
+    (c) => {
+      for (let x = 1; x <= 14; x++) {
+        const h = Math.round(5 * Math.sin(((x - 0.5) / 14) * Math.PI));
+        if (h > 0) c.vline(x, 8 - h, 7 + h, P.white);
+      }
+      c.disc(8, 8, 3.4, P.blue[3]!);
+      c.disc(8, 8, 1.7, P.blue[0]!);
+      c.set(6, 6, P.white);
+    },
+  ],
+  [
     'hand',
     (c) => {
       c.rect(4, 7, 8, 7, P.skin[3]!);

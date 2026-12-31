@@ -101,7 +101,7 @@ import {
   type WarMode,
   type WorldPvpMode,
 } from '../social/social';
-import { addHero, heroSnapshot } from '../ai/heroes';
+import { addHero, heroSnapshot, swapControl } from '../ai/heroes';
 import { updateCityGuards } from '../world/guards';
 import { emptyMarket, type MarketState } from '../../domain/rules/market';
 import {
@@ -351,6 +351,25 @@ export class GameSimulation {
     return this.resting.splice(i, 1)[0]!.character;
   }
 
+  /**
+   * A pessoa assume o controle de um herói que está no mundo; quem ela controlava passa para a IA (com a definição
+   * `previousDef`). Devolve false se o herói não está no mundo ou está morto.
+   */
+  controlHero(id: string, previousDef: HeroDef): boolean {
+    const w = this.world;
+    const h = w.heroes.get(id);
+    if (!h || h.dead) return false;
+    this.goToId = null;
+    swapControl(w, h, previousDef);
+    refreshStats(w);
+    updateRegion(w);
+    w.events.emit('heroesChanged', {});
+    w.events.emit('partyChanged', {});
+    w.events.emit('socialChanged', {});
+    w.events.emit('targetChanged', { targetId: h.targetId });
+    return true;
+  }
+
   removeHero(heroId: string): HeroEntity | null {
     const w = this.world;
     const h = [...w.heroes.values()].find((x) => x.hero.id === heroId || x.id === heroId);
@@ -567,7 +586,7 @@ export class GameSimulation {
     }
     // perseguição automática do alvo quando fora de alcance (desligada no modo "atacar parado")
     const t = currentTarget(w) ?? currentActorTarget(w);
-    const stand = p.character.flags.standAttack === true;
+    const stand = p === w.human && p.character.flags.standAttack === true; // (a IA decide sozinha como lutar)
     // seguindo o líder: não persegue o alvo para longe do grupo (só o que está perto o bastante para alcançar)
     const spot = p === w.human ? formationSpot(w, p.id) : null;
     const tooFar =

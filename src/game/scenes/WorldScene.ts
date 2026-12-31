@@ -79,10 +79,11 @@ export class WorldScene extends Phaser.Scene {
     s.frame(delta);
     const w = s.sim.world;
     const now = w.now;
-    this.views.sync(now, w.player.targetId, this.cameras.main.worldView);
-    const pp = renderPos(w.player, now);
+    const seen = s.viewed; // você, ou o personagem que você está assistindo
+    this.views.sync(now, seen.targetId, this.cameras.main.worldView);
+    const pp = renderPos(seen, now);
     this.cam.update(pp.x * 16 + 8, pp.y * 16 + 4, delta);
-    this.roofs.update(delta, w.ui.buildingId, pp.x, pp.y, w.player.x, w.player.y, this.cameras.main.worldView);
+    this.roofs.update(delta, seen.scope.ui.buildingId, pp.x, pp.y, seen.x, seen.y, this.cameras.main.worldView);
     this.mapView.update(delta);
     this.props.update(delta, this.cameras.main.worldView);
     this.effects.update(now);

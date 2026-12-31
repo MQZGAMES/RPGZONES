@@ -59,6 +59,79 @@ function personaLabel(h: HeroEntity): string {
   return s ? `${label} · ${SESSION_LABEL[s.style]} · ${COMPANY_LABEL[s.company]}` : label;
 }
 
+/** Um personagem visto de perto: quem você está assistindo ou o perfil aberto. */
+export interface HeroCloseUp {
+  id: string;
+  name: string;
+  title: string;
+  vocation: VocationId;
+  vocationName: string;
+  vocationColor: string;
+  level: number;
+  hp: number;
+  maxHp: number;
+  mana: number;
+  maxMana: number;
+  xpPct: number;
+  xpToNext: number;
+  gold: number;
+  kills: number;
+  deaths: number;
+  dead: boolean;
+  inPz: boolean;
+  inParty: boolean;
+  skull: 'white' | 'yellow' | 'red' | null;
+  activity: string;
+  persona: string;
+  region: string;
+  /** O que ele está atacando agora. */
+  target: string | null;
+  equipment: Record<EquipSlot, ItemView | null>;
+}
+
+function heroCloseUp(sim: GameSimulation, id: string | null | undefined): HeroCloseUp | null {
+  const w = sim.world;
+  const h = id ? w.heroes.get(id) : undefined;
+  if (!h) return null;
+  const c = h.character;
+  const voc = w.data.vocations[c.vocation];
+  const xpCfg = w.data.balance.experience;
+  const equipment = {} as HeroCloseUp['equipment'];
+  for (const slot of EQUIP_SLOTS) {
+    const st = c.equipment[slot];
+    equipment[slot] = st ? itemView(sim, st) : null;
+  }
+  return {
+    id: h.id,
+    name: c.name,
+    title: h.hero.title,
+    vocation: c.vocation,
+    vocationName: voc.name,
+    vocationColor: voc.color,
+    level: c.level,
+    hp: Math.ceil(c.health),
+    maxHp: h.stats.maxHealth,
+    mana: Math.floor(c.mana),
+    maxMana: h.stats.maxMana,
+    xpPct: levelProgress(c.level, c.experience, xpCfg),
+    xpToNext: Math.max(0, totalXpForLevel(c.level + 1, xpCfg) - c.experience),
+    gold: c.gold,
+    kills: c.stats.monstersKilled,
+    deaths: c.stats.deaths,
+    dead: h.dead,
+    inPz: isPz(w.map, h.x, h.y),
+    inParty: sameParty(w, w.human.id, h.id),
+    skull: skullSeenBy(w, w.human.id, h.id),
+    activity: heroActivity(w, h),
+    persona: personaLabel(h),
+    region: regionAt(w.map, h.x, h.y)?.name ?? 'Terras desconhecidas',
+    target: h.targetId
+      ? (w.monsters.get(h.targetId)?.def.name ?? actorById(w, h.targetId)?.character.name ?? null)
+      : null,
+    equipment,
+  };
+}
+
 export interface ItemView {
   itemId: string;
   name: string;
@@ -312,6 +385,9 @@ export interface UiSnapshot {
     dead: boolean;
     region: string;
   }[];
+  /** Quem você está assistindo e o perfil aberto (null: nenhum). */
+  watched: HeroCloseUp | null;
+  profile: HeroCloseUp | null;
   hotbar: HotbarSlotView[];
   /** Conjunto de favoritos de atalhos ativo (0 a 2). */
   hotbarSet: number;
@@ -733,7 +809,11 @@ function tradeView(sim: GameSimulation): TradeView | null {
   };
 }
 
-export function buildSnapshot(sim: GameSimulation, version: number): UiSnapshot {
+export function buildSnapshot(
+  sim: GameSimulation,
+  version: number,
+  closeUp: { watching?: string | null; profile?: string | null } = {},
+): UiSnapshot {
   const w = sim.world;
   const p = w.player;
   const c = p.character;
@@ -894,6 +974,8 @@ export function buildSnapshot(sim: GameSimulation, version: number): UiSnapshot 
       dead: h.dead,
       region: regionAt(w.map, h.x, h.y)?.name ?? 'Terras desconhecidas',
     })),
+    watched: heroCloseUp(sim, closeUp.watching),
+    profile: heroCloseUp(sim, closeUp.profile),
     hotbar: hotbarView(sim),
     hotbarSet: c.hotbarSet ?? 0,
     spellbook: voc.spells.map((id) => spellView(sim, id)),

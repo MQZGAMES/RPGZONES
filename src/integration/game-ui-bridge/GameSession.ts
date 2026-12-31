@@ -1,4 +1,5 @@
-import { migrateAuto, type AutoSettings } from '../../game/ai/autoPlay';
+import { DEFAULT_AUTO, migrateAuto, type AutoSettings } from '../../game/ai/autoPlay';
+import type { PlayerEntity } from '../../game/entities/types';
 import type { InventorySortKey, SortDir } from '../../domain/rules/inventory';
 // Sessão de jogo: liga simulação, persistência, áudio e interface. É a camada de integração explícita
 // entre React e Phaser: o Phaser chama `frame()` a cada quadro; o React lê as stores e envia comandos.
@@ -40,6 +41,9 @@ const PUBLISH_MS = 80;
 const PUBLISH_LOW_POWER_MS = 200;
 /** Save automático (navegador) e, com conta conectada, envio ao GitHub: a cada 1 minuto. */
 const AUTOSAVE_MS = 60000;
+
+/** Assistindo outro: intervalo entre os avisos de que o seu personagem está apanhando. */
+const OWN_HURT_WARN_MS = 8000;
 
 export interface SessionOptions {
   data: GameData;
@@ -108,16 +112,7 @@ export class GameSession {
       character.health = this.sim.world.player.stats.maxHealth;
       character.mana = this.sim.world.player.stats.maxMana;
     }
-    // ajudas automáticas: as deste personagem (salvas nele); sem nada salvo, as antigas do aparelho
-    const own = character.settings?.auto;
-    if (own) this.sim.setAuto(migrateAuto(own));
-    else
-      try {
-        const saved = JSON.parse(localStorage.getItem(AUTO_KEY) ?? 'null') as Record<string, unknown> | null;
-        if (saved) this.sim.setAuto(migrateAuto(saved));
-      } catch {
-        // sem armazenamento: usa os padrões
-      }
+    this.loadAuto(character);
     this.saves = opts.saves;
     this.audio = opts.audio;
     this.onExit = opts.onExit;
@@ -218,6 +213,18 @@ export class GameSession {
     }
   }
 
+  /** Ajudas automáticas do personagem (salvas nele); sem nada salvo, as antigas do aparelho; senão os padrões. */
+  private loadAuto(c: CharacterState): void {
+    this.sim.setAuto({ ...DEFAULT_AUTO });
+    const own = c.settings?.auto;
+    if (own) return this.sim.setAuto(migrateAuto(own));
+    try {
+      const saved = JSON.parse(localStorage.getItem(AUTO_KEY) ?? 'null') as Record<string, unknown> | null;
+      if (saved) this.sim.setAuto(migrateAuto(saved));
+    } catch {
+      // sem armazenamento: usa os padrões
+    }
+  }
   /** Ajudas automáticas (loot, poção e cura): de cada personagem — salvas nele e mantidas entre as sessões. */
   getAuto(): AutoSettings {
     return { ...this.sim.world.auto };
@@ -275,9 +282,23 @@ export class GameSession {
             ? 'Cidade — protegido só dentro das construções'
             : 'Área de caça — cuidado!';
         this.local.update({ banner: { id: ++this.msgSeq, title: r.name, subtitle: sub } });
-        const reg = this.sim.world.map.regions.find((x) => x.id === r.regionId);
-        if (reg) this.audio.setMusic(reg.music);
       }),
+      // (assistindo outro) o seu personagem ficou onde estava: avisa se ele apanha e volta para ele se ele cair
+      ev.on('damage', (e) => {
+        if (!this.watching || e.targetId !== this.sim.world.human.id || !e.sourceId) return;
+        const now = performance.now();
+        if (now - this.ownHurtWarnedAt < OWN_HURT_WARN_MS) return;
+        this.ownHurtWarnedAt = now;
+        this.local.update({
+          pkToast: {
+            id: ++this.msgSeq,
+            text: `${this.sim.world.human.character.name} está sendo atacado! Toque em Voltar para defender.`,
+            danger: true,
+          },
+        });
+        this.audio.play('hurt');
+      }),
+      ev.on('playerDied', () => this.stopWatching()),
       ev.on('levelUp', (e) => this.local.update({ levelUp: { id: ++this.msgSeq, level: e.level } })),
       ev.on('pkNotice', (e) =>
         this.local.update({ pkToast: { id: ++this.msgSeq, text: e.text, danger: e.danger } }),
@@ -299,7 +320,7 @@ export class GameSession {
       }),
       // falas de heróis próximos aparecem no registro de mensagens
       ev.on('speech', (e) => {
-        const p = this.sim.world.human;
+        const p = this.viewed;
         if (Math.max(Math.abs(e.position.x - p.x), Math.abs(e.position.y - p.y)) <= 12)
           this.pushMessage(`${e.name}: ${e.text}`, 'chat');
       }),
@@ -340,7 +361,10 @@ export class GameSession {
   publish(now = performance.now()): void {
     this.dirty = false;
     this.lastPublish = now;
-    this.snapshot.set(buildSnapshot(this.sim, ++this.version));
+    this.checkCloseUps();
+    this.syncMusic();
+    const { watching, profile } = this.local.get();
+    this.snapshot.set(buildSnapshot(this.sim, ++this.version, { watching, profile }));
   }
 
   start(): void {
@@ -365,9 +389,109 @@ export class GameSession {
       () => window.removeEventListener('pagehide', onPageHide),
     );
     this.local.update({ ready: true });
-    this.audio.setMusic(
-      this.sim.world.map.regions.find((r) => r.id === this.sim.world.ui.regionId)?.music ?? 'town',
-    );
+    this.syncMusic();
+  }
+
+  // ------------------------------------------------------------------ assistir e controlar outros personagens
+  private ownHurtWarnedAt = -Infinity;
+  private musicRegion: string | null = null;
+
+  /** Personagem que você está assistindo (id), ou null jogando com o seu. */
+  get watching(): string | null {
+    return this.local.get().watching;
+  }
+  /** Quem está no centro da tela: o personagem assistido ou o seu. */
+  get viewed(): PlayerEntity {
+    const w = this.sim.world;
+    return (this.watching && w.heroes.get(this.watching)) || w.human;
+  }
+
+  /** Música da região de quem está na tela. */
+  private syncMusic(): void {
+    const region = this.viewed.scope.ui.regionId ?? '';
+    if (region === this.musicRegion) return;
+    this.musicRegion = region;
+    this.audio.setMusic(this.sim.world.map.regions.find((r) => r.id === region)?.music ?? 'town');
+  }
+
+  /** Quem estava na tela saiu do jogo (pausa ou deslogado): volta para o seu personagem e fecha o perfil dele. */
+  private checkCloseUps(): void {
+    const { watching, profile } = this.local.get();
+    const has = (id: string | null) => !id || this.sim.world.heroes.has(id);
+    if (!has(profile)) this.local.update({ profile: null });
+    if (has(watching)) return;
+    this.stopWatching();
+    this.pushMessage('Quem você assistia saiu do jogo. Você voltou ao seu personagem.', 'system');
+  }
+
+  /** Começa a assistir um personagem online: a câmera vai para ele; o seu fica no mundo, parado onde está. */
+  watch(id: string): boolean {
+    const w = this.sim.world;
+    const h = w.heroes.get(id);
+    if (!h || w.human.dead) {
+      this.audio.play('error');
+      return false;
+    }
+    this.sim.setMoveVector(0, 0);
+    w.human.queuedSpell = null;
+    this.closeGameWindows();
+    this.local.update({ watching: id, profile: null, panel: null, actorMenu: null, partyPanel: false });
+    this.ownHurtWarnedAt = -Infinity;
+    this.audio.play('ui');
+    this.publish();
+    return true;
+  }
+  stopWatching(): void {
+    if (!this.watching) return;
+    this.local.update({ watching: null, profile: null });
+    this.audio.play('ui');
+    this.dirty = true;
+  }
+  /** Perfil de um personagem online (vida, equipamento, o que está fazendo), com a opção de controlar. */
+  openProfile(id: string): void {
+    if (!this.sim.world.heroes.has(id)) return;
+    this.local.update({ profile: id, actorMenu: null });
+    this.audio.play('ui');
+    this.publish();
+  }
+  closeProfile(): void {
+    if (this.local.get().profile) this.local.update({ profile: null });
+  }
+
+  /**
+   * Assume o controle do personagem, como se tivesse entrado no jogo com ele. O que você controlava continua no mundo,
+   * jogando com a IA de onde estava. Os dois são salvos na hora.
+   */
+  controlCharacter(id: string): boolean {
+    const w = this.sim.world;
+    const old = w.human.character;
+    if (!this.sim.controlHero(id, heroDefOf(w.data, old))) {
+      this.pushMessage('Não dá para controlar esse personagem agora (ele caiu ou saiu do jogo).', 'warning');
+      this.audio.play('error');
+      this.checkCloseUps();
+      return false;
+    }
+    const now = w.human.character;
+    this.loadAuto(now);
+    this.travelGoal = null;
+    this.lastHeroTap = null;
+    this.local.update({
+      watching: null,
+      profile: null,
+      panel: null,
+      actorMenu: null,
+      partyPanel: false,
+      levelUp: null,
+      pkToast: null,
+    });
+    // os dois estão no jogo: ao entrar de novo, quem ficou com a IA continua jogando
+    setOnlinePref(old.id, true);
+    setOnlinePref(now.id, true);
+    this.pushMessage(`Agora você controla ${now.name}. ${old.name} continua jogando com a IA.`, 'system');
+    this.audio.play('ui');
+    this.publish();
+    void this.saveNow();
+    return true;
   }
 
   private heroSavedAt = new Map<string, number>();
@@ -375,11 +499,11 @@ export class GameSession {
   private lastHeroTap: { id: string; at: number } | null = null;
   /** Salva o progresso de um herói (no máx. a cada 20 s, exceto `force`). */
   saveHero(heroId: string, force = false): Promise<void> {
-    const h = [...this.sim.world.heroes.values()].find((x) => x.hero.id === heroId);
+    const h = [...this.sim.world.heroes.values()].find((x) => x.hero.id === heroId || x.id === heroId);
     if (!h) return Promise.resolve();
     const now = performance.now();
-    if (!force && now - (this.heroSavedAt.get(heroId) ?? -Infinity) < 20000) return Promise.resolve();
-    this.heroSavedAt.set(heroId, now);
+    if (!force && now - (this.heroSavedAt.get(h.hero.id) ?? -Infinity) < 20000) return Promise.resolve();
+    this.heroSavedAt.set(h.hero.id, now);
     return this.saves.save(heroSnapshot(this.sim.world, h)).catch(() => undefined);
   }
   private saveHeroes(): Promise<void> {
@@ -466,7 +590,10 @@ export class GameSession {
     return [...best.values()].sort((a, b) => a.distance - b.distance);
   }
   closeOverlays(): boolean {
-    const w = this.sim.world;
+    if (this.local.get().profile) {
+      this.closeProfile();
+      return true;
+    }
     if (this.local.get().panel) {
       this.local.update({ panel: null });
       return true;
@@ -475,15 +602,23 @@ export class GameSession {
       this.local.update({ partyPanel: false, actorMenu: null });
       return true;
     }
-    if (w.ui.dialog || w.ui.shop || w.ui.depot || w.ui.market || w.ui.forge || w.ui.trade || w.ui.lootId) {
-      w.ui.dialog = null;
-      w.ui.trade = null;
-      closeNpcWindows(w);
-      w.ui.lootId = null;
-      this.dirty = true;
+    if (this.closeGameWindows()) return true;
+    if (this.watching) {
+      this.stopWatching();
       return true;
     }
     return false;
+  }
+  /** Fecha as janelas abertas no mundo (conversa, loja, banco, mercado, forja, troca, loot). */
+  private closeGameWindows(): boolean {
+    const w = this.sim.world;
+    if (!(w.ui.dialog || w.ui.shop || w.ui.depot || w.ui.market || w.ui.forge || w.ui.trade || w.ui.lootId)) return false;
+    w.ui.dialog = null;
+    w.ui.trade = null;
+    closeNpcWindows(w);
+    w.ui.lootId = null;
+    this.dirty = true;
+    return true;
   }
   setScreenTapHandler(fn: ((clientX: number, clientY: number) => void) | null): void {
     this.screenTapHandler = fn;
@@ -589,6 +724,8 @@ export class GameSession {
   }
   /** Toque numa criatura do mapa: herói abre o menu; monstro/NPC segue o comportamento normal. */
   tapEntity(id: string): void {
+    // assistindo: tocar num personagem abre o perfil dele; criaturas e moradores não respondem
+    if (this.watching) return this.openProfile(id);
     if (this.sim.world.heroes.has(id)) {
       const now = performance.now();
       const w = this.sim.world;
@@ -707,6 +844,7 @@ export class GameSession {
     this.saves.requestSave(() => this.sim.snapshotCharacter());
   }
   move(x: number, y: number): void {
+    if (this.watching) return this.sim.setMoveVector(0, 0); // assistindo: o seu personagem espera parado
     this.sim.setMoveVector(x, y);
   }
   /** Usa o atalho: magia, item da mochila ou poção automática. Atalho vazio abre a configuração. */

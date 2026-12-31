@@ -22,6 +22,9 @@ test('magos criando poções', { timeout: 600_000 }, () => {
   const minutes = Number(process.env.MAGE_MINUTES ?? 60);
   const level = Number(process.env.MAGE_LEVEL ?? 30);
   const seeds = (process.env.MAGE_SEEDS ?? '11').split(',').map(Number);
+  // compara custos de criação sem mexer nos dados do jogo: 2 = o dobro do custo publicado
+  const costFactor = Number(process.env.MAGE_COST ?? 1);
+  for (const s of Object.values(GAME_DATA.spells)) if (s.conjure) s.manaCost = Math.round(s.manaCost * costFactor);
   const vocs = (process.env.MAGE_VOC ?? 'sorcerer,druid').split(',') as VocationId[];
   for (const voc of vocs)
     for (const seed of seeds) {

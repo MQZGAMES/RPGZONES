@@ -54,8 +54,8 @@ export interface World {
    * `player`; fora do turno de um herói é sempre o jogador humano (`human`).
    */
   player: PlayerEntity;
-  /** O jogador controlado por pessoa (câmera, interface). */
-  readonly human: PlayerEntity;
+  /** O personagem controlado por pessoa (câmera, interface). Só `swapControl` troca quem é. */
+  human: PlayerEntity;
   /** Heróis com vida própria (mesmas regras do jogador). */
   heroes: Map<string, HeroEntity>;
   /** Grupo, convites, permissão de PK e caveiras. */

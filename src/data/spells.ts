@@ -571,7 +571,7 @@ const list: SpellDef[] = [
 
 // ---------------------------------------------------------------- magias de criação (uma por tamanho de poção)
 // O Druid cria as poções de vida e o Sorcerer as de mana, de cada tamanho, um pouco depois do nível em que a poção
-// pode ser bebida. Custam bem mais mana do que a poção devolve (as grandes, proporcionalmente um pouco menos).
+// pode ser bebida. O custo por ponto recuperado cai com o tamanho (ver CONJURE_COST).
 /** [id da magia, poção criada, quanto recupera, nível mínimo da poção, vocação, palavras] */
 const CONJURES: readonly (readonly [string, string, number, number, 'druid' | 'sorcerer', string])[] = [
   ['conjure_health_small', 'potion_health', 75, 1, 'druid', 'vita gutta'],
@@ -587,11 +587,10 @@ const CONJURES: readonly (readonly [string, string, number, number, 'druid' | 's
 ];
 const CONJURE_NAMES = ['Pequena', 'Média', 'Grande', 'Espiritual', 'Divina'] as const;
 /**
- * Custo em mana por ponto recuperado, por tamanho (pequena → divina). Com a mana natural fixa por vocação (como no
- * Tibia) criar ficou 30% mais barato; as lojas pagam 35% (não 50%) pelas poções, então criar para vender rende o
- * mesmo ouro por ponto de mana de antes (~0,1). Sempre acima de 1 (criar mana com mana nunca dá lucro de mana).
+ * Custo em mana por ponto recuperado, por tamanho (pequena → divina). Metade do que era (2,4 / 2,25 / 2,1 / 1,9 / 1,7),
+ * a pedido do dono do jogo. As duas maiores ficam abaixo de 1: a de mana devolve um pouco mais do que custou.
  */
-const CONJURE_COST = [2.4, 2.25, 2.1, 1.9, 1.7] as const;
+const CONJURE_COST = [1.2, 1.125, 1.05, 0.95, 0.85] as const;
 
 function conjureSpell(
   [id, itemId, amount, potionLevel, voc, words]: (typeof CONJURES)[number],

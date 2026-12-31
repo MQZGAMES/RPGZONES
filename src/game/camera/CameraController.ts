@@ -6,6 +6,9 @@ import type Phaser from 'phaser';
 import { computeZoom } from '../config/viewport';
 import { setWorldTextZoom } from '../rendering/text';
 
+/** Distância (px do mundo) a partir da qual a câmera salta em vez de deslizar: ~20 tiles. */
+const JUMP_PX = 320;
+
 export class CameraController {
   private x = 0;
   private y = 0;
@@ -49,7 +52,8 @@ export class CameraController {
   /** `tx`, `ty`: centro do jogador em pixels do mundo. */
   update(tx: number, ty: number, deltaMs: number): void {
     const cam = this.scene.cameras.main;
-    if (!this.initialized) {
+    // salto longo (começou a assistir alguém, trocou de personagem, renasceu): vai direto, sem varrer o mapa
+    if (!this.initialized || Math.abs(tx - this.x) > JUMP_PX || Math.abs(ty - this.y) > JUMP_PX) {
       this.x = tx;
       this.y = ty;
       this.initialized = true;

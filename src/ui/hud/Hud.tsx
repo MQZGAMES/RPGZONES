@@ -17,6 +17,7 @@ import { HelpPanel, SettingsPanel } from '../settings/SettingsPanel';
 import { BuffBar, StatusPanel } from './StatusPanel';
 import { ActorMenu, GoingTo, HudButton as MenuButton, InvitePrompt, PartyPanel, PkBadge, QuickToggles } from './Social';
 import { gridWidth } from './gridGeometry';
+import { ProfilePanel, WatchHud } from './Watch';
 import { DesktopActionBar, TouchActions } from './ActionControls';
 import { DeathOverlay, FpsCounter, LevelUpToast, MessageLog, PkToast, RegionBanner } from './Overlays';
 
@@ -26,8 +27,22 @@ export function Hud() {
   const panel = useLocal((s) => s.panel);
   const touch = useLocal((s) => s.touch);
   const ready = useLocal((s) => s.ready);
+  const watching = useLocal((s) => s.watching !== null);
   const close = () => session.setPanel(null);
   if (!ready) return null;
+  // assistindo outro personagem: sem os seus controles (o seu fica parado no mundo), só o que serve para olhar
+  if (watching)
+    return (
+      <div className="hud-scale pointer-events-none absolute inset-0 z-10 select-none" data-testid="hud">
+        <WatchHud />
+        <PkToast />
+        {showFps && <FpsCounter />}
+        {panel === 'players' && <PlayersPanel onClose={close} />}
+        {panel === 'bestiary' && <BestiaryPanel onClose={close} />}
+        {panel === 'help' && <HelpPanel onClose={close} touch={touch} />}
+        <ProfilePanel />
+      </div>
+    );
   return (
     <div className="hud-scale pointer-events-none absolute inset-0 z-10 select-none" data-testid="hud">
       <div className="safe-top safe-x absolute left-0 right-0 top-0 flex items-start justify-between gap-2">
@@ -89,6 +104,7 @@ export function Hud() {
       {panel === 'settings' && <SettingsPanel onClose={close} />}
       {panel === 'help' && <HelpPanel onClose={close} touch={touch} />}
       <PartyPanel />
+      <ProfilePanel />
       <DeathOverlay />
     </div>
   );

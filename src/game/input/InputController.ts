@@ -16,6 +16,8 @@ const MOVE_KEYS: Record<string, [number, number]> = {
   ArrowRight: [1, 0],
 };
 
+const WATCH_KEYS = new Set(['KeyO', 'KeyJ', 'KeyH', 'KeyC', 'Escape']);
+
 export class InputController {
   private held = new Set<string>();
   private readonly onKeyDown: (e: KeyboardEvent) => void;
@@ -80,6 +82,8 @@ export class InputController {
       return;
     }
     if (e.repeat) return;
+    // assistindo: só valem as teclas de olhar (lista, bestiário, ajuda, perfil de quem está na tela)
+    if (s.watching && !WATCH_KEYS.has(e.code)) return;
     switch (e.code) {
       case 'Tab':
       case 'Space':
@@ -115,7 +119,8 @@ export class InputController {
         s.setPanel('inventory');
         break;
       case 'KeyC':
-        s.setPanel('character');
+        if (s.watching) s.openProfile(s.watching);
+        else s.setPanel('character');
         break;
       case 'KeyK':
         s.setPanel('spells');
@@ -180,6 +185,7 @@ export class InputController {
       return;
     }
     this.session.closeActorMenu();
+    if (this.session.watching) return; // assistindo: tocar no chão não manda ninguém andar
     const tx = Math.floor(wp.x / 16);
     const ty = Math.floor(wp.y / 16);
     for (const bag of sim.world.lootBags.values()) {
