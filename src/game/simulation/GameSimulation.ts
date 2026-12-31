@@ -1032,13 +1032,6 @@ export class GameSimulation {
       }
     }
     const obeyed = heroes.filter((h) => orderHero(w, h, order, target));
-    const names = (list: typeof heroes) => list.map((h) => h.character.name).join(', ');
-    const refused = heroes.filter((h) => !obeyed.includes(h));
-    if (foe && refused.length)
-      w.events.emit('message', {
-        text: `${names(refused)}: não ataca ninguém agora (mortes injustas demais), só se defende.`,
-        kind: 'system',
-      });
     if (!obeyed.length) return false;
     const what =
       order === 'town'
@@ -1046,7 +1039,7 @@ export class GameSimulation {
         : foe
           ? `atacando ${foe.character.name}`
           : 'atacando o seu alvo';
-    w.events.emit('message', { text: `${names(obeyed)}: ${what}.`, kind: 'system' });
+    w.events.emit('message', { text: `${obeyed.map((h) => h.character.name).join(', ')}: ${what}.`, kind: 'system' });
     return true;
   }
   configureParty(patch: PartySetting): void {

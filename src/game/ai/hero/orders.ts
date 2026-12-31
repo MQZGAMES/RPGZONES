@@ -20,7 +20,7 @@ import { isPz } from '../../world/GameMap';
 import { hunt } from './hunt';
 import { engagedByMonsters } from './loot';
 import { goTo } from './moves';
-import { pacifist, pk, startPk } from './pvp';
+import { pk, startPk } from './pvp';
 import { fightSpells } from './spells';
 import { hpPct } from './supplies';
 import { planTown } from './town';
@@ -122,12 +122,6 @@ export function orderHero(
     }
     if (kind === 'attack') {
       if (!targetId) {
-        ok = false;
-        return;
-      }
-      // com 4 mortes injustas ele só revida: não finge que aceitou a ordem de atacar um personagem
-      const refuses = actorById(w, targetId) && pacifist(w, h) && !attackedRecently(w, targetId, h.id, 30000);
-      if (refuses) {
         ok = false;
         return;
       }

@@ -21,7 +21,7 @@ import { isPz } from '../../world/GameMap';
 import { focusPick } from '../heroTactics';
 import { fightMargin, monstersNear } from '../heroThreat';
 import { needsTown, townReason } from './decide';
-import { groupLeader, POTION_WARNING } from './group';
+import { groupLeader, humanInParty, POTION_WARNING } from './group';
 import { hunt } from './hunt';
 import { kiteStep } from './kiting';
 import { engagedByMonsters, heroMayLoot, LOOT_SCAN } from './loot';
@@ -147,7 +147,7 @@ export function follow(w: World, h: HeroEntity): void {
     !leaderFoe.dead &&
     !sameParty(w, h.id, leaderFoe.id) &&
     !canAttackActor(w, h, leaderFoe) &&
-    (!pacifist(w, h) || attackedRecently(w, leaderFoe.id, h.id, 30000)) &&
+    (humanInParty(w, h) || !pacifist(w, h) || attackedRecently(w, leaderFoe.id, h.id, 30000)) &&
     // sem poção não entra em briga de gente (fora da guerra), a não ser para acabar com quem já está caindo; com você
     // de líder ele ainda ajuda enquanto tem vida
     (atWar(w) ||
