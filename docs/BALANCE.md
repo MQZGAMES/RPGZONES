@@ -205,7 +205,7 @@ Maguim ≈ nível 25–27 · Mano Cura ≈ 17–20 · Distanciado ≈ 12–14 (a
 - **Poções**: Pequena (nv 1) 75 vida / 60 mana; Média (12) 180/150; Grande (28) 380/300; Espiritual (50) 650/500;
   Divina (75) 1100/900 — todas com 2 s de exaustão (antes da última rodada eram 2/4/4/6/6 s). Preço por ponto: vida 0,53 → 0,51; mana ~0,75–0,80 (estável). Antes as
   maiores custavam mais por ponto (mana divina 1,22 de ouro por ponto contra 0,75 da pequena).
-- **Criação**: 0,85× (divina) a 1,2× (pequena) o que a poção recupera (v0.4.0; era 1,7× a 2,4×); liberada 6 níveis depois do nível da poção.
+- **Criação**: 0,85× (divina) a 1,2× (pequena) o que a poção recupera (v0.4.0; era 1,7× a 2,4×), com piso de 1,05× nas de mana (v0.4.1); liberada 6 níveis depois do nível da poção.
 - **Graus II/III**: efeito ×1,4 / ×1,85, mana ×1,6 / ×2,3 (o I rende mais por ponto de mana); níveis 20/45 (alvo único
   e cura 25/50) e 30/60 (área). Ajustes de vocação junto: Sorcerer magia 0,85 → 0,82; Paladin distância 1,25 → 1,32 e
   redução física 5% → 8%.
@@ -319,7 +319,8 @@ Maguim ≈ nível 25–27 · Mano Cura ≈ 17–20 · Distanciado ≈ 12–14 (a
 - **Mochila 28, depósito 50** (eram 20 e 40; nov/2026): mais loot por viagem de caça, o que ajuda no mapa maior
   (menos idas à vila por mochila cheia).
 - **Criação de poções**: custo de mana por ponto 2,4 / 2,25 / 2,1 / 1,9 / 1,7 (era 3,4 / 3,2 / 3 / 2,7 / 2,4); na
-  v0.4.0 caiu pela metade: 1,2 / 1,125 / 1,05 / 0,95 / 0,85. Para não
+  v0.4.0 caiu pela metade: 1,2 / 1,125 / 1,05 / 0,95 / 0,85. Na v0.4.1 as
+  de mana espiritual e divina passaram a 1,05 (525 e 945 de mana): abaixo de 1, criar e beber dava mana infinita. Para não
   virar fábrica de ouro, as lojas pagam 35% do preço pelas poções (era 50%).
 - **Paladin**: estoca mana pelo consumo real e não volta à vila só por mana (o arco ataca sem ela); arco/lança colado no
   alvo 0,75 de acerto e de dano (era 0,5). Em 3 h sozinho (sementes 11/23): nível 38 / 34 (antes 25 / 25), 0 mortes;

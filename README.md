@@ -116,7 +116,7 @@ npm run test:e2e     # fluxos no navegador (Playwright, usa o Chrome instalado)
 - **Poções acabando**: com 2 poções de vida e dinheiro (bolsa + loot + banco) ele avisa, corre à vila, vende o loot, compra e volta à caça — em vez de ficar entre as criaturas até morrer. Sem dinheiro (menos de 5 poções), não vai à toa: caça o que é bem folgado, com preferência pelo que paga melhor, até poder repor. Fugir sem rota livre vira luta. "Cercado" só faz fugir quando a luta não é folgada; depois de fugir ele evita a área e as criaturas por alguns minutos.
 - **Menos tempo na vila**: chegar vivo com poções de sobra não obriga mais a passada pelo templo; Sorcerer e Druid sacam o ouro do estoque de mana de uma vez (uma ida em vez de uma a cada 3 min).
 - **Sem flechas no loot**: goblins e bandidos não dropam mais flechas (as antigas continuam vendáveis).
-- **Criar poção**: o Sorcerer cria poções de mana e o Druid, de vida, em cinco tamanhos. O custo vai de 1,2× (pequena) a 0,85× (divina) o que a poção recupera: a Poção de Mana Média, de 150, custa 169 de mana. Sem espaço na mochila a magia não gasta mana. A IA cria quando descansa com o grupo ou quando a mana sobra na caça.
+- **Criar poção**: o Sorcerer cria poções de mana e o Druid, de vida, em cinco tamanhos. O custo vai de 1,2× (pequena) a 0,85× (vida divina) o que a poção recupera, e a de mana custa sempre pelo menos 1,05×: a Poção de Mana Média, de 150, custa 169 de mana. Sem espaço na mochila a magia não gasta mana. A IA cria quando descansa com o grupo ou quando a mana sobra na caça.
 - **Mini mapa por toque**: arraste o mapa (dedo ou mouse) para olhar em volta; um toque sem arrasto continua levando o personagem até o ponto.
 - **Modo de ataque "Lurar"** (grupo → Alvo): o Knight (e, sem Knight, o Paladin) puxa as criaturas paradas da tela — quantas a régua aprova para o grupo todo — e volta para o meio do grupo, onde Paladin, Sorcerer e Druid atacam de longe. Só puxa com o time saudável e depois de terminar a leva anterior. Se o tanque é o jogador, os heróis atacam o que vier.
 - **Seguir não trava a luta**: quem segue o líder (herói ou jogador) larga o caminho de seguir ao lutar; o jogador só volta a seguir depois de 6 s sem combate.
@@ -328,7 +328,7 @@ retirar) — e pensado primeiro para o celular.
   Sem o nível a poção não é bebida; o atalho automático, a cura automática e a IA só contam (e usam) as que o
   personagem já pode beber. Os ícones crescem com o tamanho (frasco, garrafa, garrafão com detalhes dourados).
 - **Magias de criação de cada poção**: o Druid cria as 5 de vida e o Sorcerer as 5 de mana (6 níveis depois do nível
-  da poção), por 0,85× a 1,2× o que ela recupera. A IA cria a maior que ela já bebe sem ficar com menos de metade da
+  da poção), por 0,85× a 1,2× o que ela recupera (as de mana, no mínimo 1,05×). A IA cria a maior que ela já bebe sem ficar com menos de metade da
   mana.
 - **Magias de grau II e III** (mesmo nome com I/II/III): cada vocação ganha II (nível 20/30) e III (nível 45/60) da
   magia de alvo único e da de área, e todos ganham o *Respiro Vital II/III* (níveis 25 e 50). Cada grau bate +40% /

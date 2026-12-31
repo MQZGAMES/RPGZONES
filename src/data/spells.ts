@@ -588,9 +588,11 @@ const CONJURES: readonly (readonly [string, string, number, number, 'druid' | 's
 const CONJURE_NAMES = ['Pequena', 'Média', 'Grande', 'Espiritual', 'Divina'] as const;
 /**
  * Custo em mana por ponto recuperado, por tamanho (pequena → divina). Metade do que era (2,4 / 2,25 / 2,1 / 1,9 / 1,7),
- * a pedido do dono do jogo. As duas maiores ficam abaixo de 1: a de mana devolve um pouco mais do que custou.
+ * a pedido do dono do jogo.
  */
 const CONJURE_COST = [1.2, 1.125, 1.05, 0.95, 0.85] as const;
+/** Piso da poção de mana: criar sempre custa mais do que ela devolve, senão criar e beber em sequência dá mana infinita. */
+const MANA_CONJURE_FLOOR = 1.05;
 
 function conjureSpell(
   [id, itemId, amount, potionLevel, voc, words]: (typeof CONJURES)[number],
@@ -599,7 +601,8 @@ function conjureSpell(
   const size = i % 5;
   const heal = voc === 'druid';
   const what = heal ? 'Vida' : 'Mana';
-  const cost = Math.round(amount * CONJURE_COST[size]!);
+  const factor = heal ? CONJURE_COST[size]! : Math.max(MANA_CONJURE_FLOOR, CONJURE_COST[size]!);
+  const cost = Math.round(amount * factor);
   return {
     id,
     name: `Criar Poção de ${what} ${CONJURE_NAMES[size]}`,

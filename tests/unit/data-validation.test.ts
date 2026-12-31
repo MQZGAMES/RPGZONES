@@ -44,12 +44,13 @@ describe('magias', () => {
       expect(s.cooldownMs).toBeGreaterThan(0);
       expect(s.words.length).toBeGreaterThan(3);
       if (s.effect === 'conjure') {
-        // custo de 0,85x (divinas) a 1,2x (pequenas) o que a poção criada recupera, e só depois do nível em que a poção
-        // pode ser bebida
+        // custo de 0,85x (vida divina) a 1,2x (pequenas) o que a poção criada recupera, e só depois do nível em que a
+        // poção pode ser bebida; a de mana custa sempre mais do que devolve (senão criar e beber dá mana infinita)
         const item = D.items[s.conjure!.itemId]!;
         const back = (item.use!.heal ?? item.use!.mana ?? 0) * s.conjure!.count;
         expect(s.manaCost / back, s.id).toBeGreaterThanOrEqual(0.8);
         expect(s.manaCost / back, s.id).toBeLessThanOrEqual(1.25);
+        if (item.use!.mana) expect(s.manaCost, s.id).toBeGreaterThan(item.use!.mana * s.conjure!.count);
         expect(s.minLevel, s.id).toBeGreaterThan(item.minLevel ?? 1);
       } else if (s.effect !== 'buff') expect(s.formula, s.id).toBeDefined();
       if (s.effect === 'buff') expect(s.buff, s.id).toBeDefined();
