@@ -195,6 +195,8 @@ export interface UiSnapshot {
     xpToNext: number;
     gold: number;
     dead: boolean;
+    /** Morto e com o saco da mochila ainda no chão onde caiu. */
+    lostBag: boolean;
     inPz: boolean;
     speed: number;
     deaths: number;
@@ -775,6 +777,7 @@ export function buildSnapshot(sim: GameSimulation, version: number): UiSnapshot 
       xpToNext: Math.max(0, totalXpForLevel(c.level + 1, xpCfg) - c.experience),
       gold: c.gold,
       dead: p.dead,
+      lostBag: p.dead && [...w.lootBags.values()].some((l) => l.ownerId === p.id && !l.dropped && l.x === p.x && l.y === p.y),
       inPz: isPz(w.map, p.x, p.y),
       speed: p.stats.speed,
       deaths: c.stats.deaths,
