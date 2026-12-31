@@ -10,6 +10,23 @@ node scripts/scorecard.mjs --levels 1,20,45,80 --seeds 11,23 --minutes 12 --warm
 24 heroes live on their own for 12 minutes after a 3 minute warm-up. `xph` = XP per hour, `trips` = trips to town per hour,
 `townPct` = share of the time spent in town, `lives` / `manas` = full bars carried in potions when they leave town.
 
+## v0.4.0 (2026-12-31): potion creation costs half the mana
+
+Asked by the owner. Mana per recovered point: 2.4 / 2.25 / 2.1 / 1.9 / 1.7 -> 1.2 / 1.125 / 1.05 / 0.95 / 0.85 (small to
+divine). The rules of when the AI brews did not change. Seed 11, `tests/tools/mage-potions.test.ts` (`MAGE_COST=2` is the old
+cost), resting with the group outside the city's protected area for 10 min, potions created:
+
+| Level | Sorcerer | Druid |
+|---|---|---|
+| 30 | 14 -> 29 | 12 -> 24 |
+| 60 | 5 -> 11 | 6 -> 9 (one size bigger) |
+
+Solo hunt, level 30, 40 min, 6 seeds: identical runs before and after, because the AI rarely has the 95% mana it needs to brew.
+
+Known side effect: spirit and divine mana potions give back more than they cost (+25 and +135), so a person playing a sorcerer
+of level 56 (spirit) or 81 (divine) can create and drink in a loop. The AI does not: it brews nothing for 2 min after a mana
+potion.
+
 ## v0.3.5 (2026-12-31): mages brew for the hunt, not against it
 
 The owner's observation: sorcerers and druids spent mana creating potions and then drank mana potions to recover it. Creating
