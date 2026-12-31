@@ -116,6 +116,37 @@
     border-image: url('../assets/generated/ui_slot_parchment.png') 8 fill / 8px / 0 stretch;
     image-rendering: pixelated;
   }
+  /* atalhos em arco (celular): botão redondo com a cor da magia; a folga invisível em volta também é toque */
+  .btn-arc {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    border-radius: 9999px;
+    border: 3px solid color-mix(in srgb, var(--ring) 72%, #120d18);
+    background: radial-gradient(circle at 50% 35%, rgba(66, 52, 92, 0.94), rgba(22, 15, 32, 0.94) 72%);
+    box-shadow:
+      0 0 0 2px #120d18,
+      0 3px 0 2px rgba(0, 0, 0, 0.4);
+    touch-action: none;
+  }
+  .btn-arc::before {
+    content: '';
+    position: absolute;
+    inset: calc(-3px - var(--slop));
+    border-radius: 9999px;
+  }
+  .btn-arc:active {
+    transform: scale(0.93);
+    filter: brightness(1.35);
+  }
+  .btn-arc-urgent {
+    border-color: #fff0a8;
+    box-shadow:
+      0 0 0 2px #120d18,
+      0 0 12px 4px var(--ring);
+  }
   .btn-pixel {
     border: 10px solid transparent;
     border-image: url('../assets/generated/ui_button.png') 8 fill / 10px / 0 stretch;

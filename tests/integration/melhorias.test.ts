@@ -12,7 +12,7 @@ import { sendHome } from '../../src/game/ai/monsterAi';
 import { asActor } from '../../src/game/simulation/World';
 import type { GameSimulation } from '../../src/game/simulation/GameSimulation';
 import { advance, makeSim } from '../helpers';
-import { statDiff } from '../../src/ui/inventory/InventoryPanel';
+import { statDiff } from '../../src/ui/inventory/compare';
 
 function withHero(vocation: 'knight' | 'paladin' | 'druid' | 'sorcerer' = 'knight', seed = 21) {
   const sim = makeSim(vocation, { seed });
