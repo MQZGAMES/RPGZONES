@@ -1,11 +1,12 @@
 // Mochila + equipamentos com detalhes do item, comparação com o equipado e ações (usar/equipar/descartar).
 import { useEffect, useState } from 'react';
 import { type EquipSlot } from '../../domain/entities/definitions';
-import { GAME_DATA } from '../../data';
 import { useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
 import type { ItemView } from '../../integration/game-ui-bridge/snapshot';
 import { ItemIcon, Panel, PixelButton } from '../common/primitives';
 import { ItemCell, ItemStats, qualityStyle } from './ItemCell';
+import { StatCompare, statDiff } from './compare';
+import { ItemOrigin } from './ItemOrigin';
 
 type SortKey = 'type' | 'value';
 type SortState = { key: SortKey; dir: 'asc' | 'desc' } | null;
@@ -22,59 +23,6 @@ const SLOT_ICON: Record<EquipSlot, string> = {
   ring: 'item_ring_vigor',
   feet: 'item_boots_leather',
 };
-
-function statMap(itemId: string | null | undefined): Record<string, number> {
-  if (!itemId) return {};
-  const d = GAME_DATA.items[itemId];
-  if (!d) return {};
-  const m: Record<string, number> = {};
-  if (d.weapon && d.weapon.kind !== 'wand') m['Ataque'] = d.weapon.attack;
-  if (d.weapon?.damage) m['Dano médio'] = (d.weapon.damage[0] + d.weapon.damage[1]) / 2;
-  if (d.weapon) m['Alcance'] = d.weapon.range;
-  if (d.armor) m['Armadura'] = d.armor;
-  if (d.defense) m['Defesa'] = d.defense;
-  if (d.bonuses?.maxHealth) m['Vida máx.'] = d.bonuses.maxHealth;
-  if (d.bonuses?.maxMana) m['Mana máx.'] = d.bonuses.maxMana;
-  if (d.bonuses?.speed) m['Velocidade'] = d.bonuses.speed;
-  return m;
-}
-
-/** Diferença de atributos entre o item e o que está equipado (mesmo slot). */
-function Comparison({ item, equipped }: { item: ItemView; equipped: ItemView | null }) {
-  const a = statMap(item.itemId);
-  const b = statMap(equipped?.itemId);
-  const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
-  if (!keys.length) return null;
-  return (
-    <div className="mt-1 border-t border-[#3b2f52] pt-1 text-[11px]" data-testid="item-compare">
-      <div className="text-muted">vs. equipado{equipped ? ` (${equipped.name})` : ' (vazio)'}:</div>
-      <div className="flex flex-wrap gap-x-2">
-        {keys.map((k) => {
-          const diff = Math.round(((a[k] ?? 0) - (b[k] ?? 0)) * 10) / 10;
-          return (
-            <span key={k} className="whitespace-nowrap">
-              {k}{' '}
-              <b className={diff > 0 ? 'text-heal' : diff < 0 ? 'text-hp-light' : 'text-muted'}>
-                {diff > 0 ? `+${diff}` : diff === 0 ? '=' : diff}
-              </b>
-            </span>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/** Diferença resumida de ataque/defesa (aparece na grade da mochila, sem abrir o item). */
-export function statDiff(item: ItemView, equipped: ItemView | null): string | null {
-  // slot vazio: o item inteiro é ganho (ex.: "+8 def"); equipado sem aquele atributo conta como 0
-  const parts: string[] = [];
-  const atk = (item.atk ?? 0) - (equipped?.atk ?? 0);
-  if (item.atk !== null && atk !== 0) parts.push(`${atk > 0 ? '+' : ''}${atk} atq`);
-  const def = (item.def ?? 0) - (equipped?.def ?? 0);
-  if (item.def !== null && def !== 0) parts.push(`${def > 0 ? '+' : ''}${def} def`);
-  return parts.length ? parts.join(' · ') : null;
-}
 
 export function ItemDetails({
   item,
@@ -122,7 +70,10 @@ export function ItemDetails({
           </span>
         )}
       </div>
-      {item.slot && equipped !== undefined && <Comparison item={item} equipped={equipped} />}
+      {item.slot && equipped !== undefined && (
+        <StatCompare itemId={item.itemId} against={equipped} />
+      )}
+      <ItemOrigin item={item} />
       {actions && <div className="mt-2 flex flex-wrap gap-1">{actions}</div>}
     </div>
   );

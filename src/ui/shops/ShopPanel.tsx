@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
 import type { ItemView } from '../../integration/game-ui-bridge/snapshot';
 import { ItemIcon, Panel, PixelButton } from '../common/primitives';
-import { ItemDetails, statDiff } from '../inventory/InventoryPanel';
+import { ItemDetails } from '../inventory/InventoryPanel';
+import { statDiff } from '../inventory/compare';
 import { DiffParts, ItemStats, qualityStyle } from '../inventory/ItemCell';
 import { MARKET_CATEGORIES, type MarketCategoryId } from '../../domain/rules/marketCatalog';
 
