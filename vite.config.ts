@@ -68,7 +68,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           phaser: ['phaser'],
-          react: ['react', 'react-dom'],
+          react: ['react', 'react-dom', 'react-dom/client'],
         },
       },
     },

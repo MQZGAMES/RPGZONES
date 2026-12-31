@@ -55,6 +55,8 @@ export class PropsView {
   private cullTimer = 0;
   private elapsed = 0;
   private rangeKey = '';
+  /** Vaivém das luzes (o modo economia deixa o brilho fixo). */
+  animated = true;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -154,13 +156,14 @@ export class PropsView {
   }
 
   update(deltaMs: number, view: Phaser.Geom.Rectangle): void {
-    this.elapsed += deltaMs;
+    if (this.animated) this.elapsed += deltaMs;
     this.cullTimer -= deltaMs;
     if (this.cullTimer <= 0) {
       this.cullTimer = REFRESH_MS;
       this.refresh(view);
     }
     // luzes: um vaivém suave de brilho e tamanho (só as que estão perto da câmera)
+    if (!this.animated) return;
     for (const g of this.glows) {
       const gl = g.rec.glow!;
       const k = pingPong(this.elapsed, gl.period);

@@ -33,10 +33,15 @@ const SPELL_SFX: Record<string, SfxName> = {
   bow: 'bow',
 };
 
+/** Efeitos que só enfeitam: nada no jogo depende de vê-los. */
+const DECORATIVE = new Set(['sparkle', 'blood', 'fx_poof']);
+
 const tileCenter = (t: TilePos) => ({ x: t.x * 16 + 8, y: t.y * 16 + 8 });
 
 export class EffectsView {
   private readonly unsub: (() => void)[] = [];
+  /** Economia de bateria: sem brilhos nos sacos de loot, respingos e fumaças. */
+  lowPower = false;
   private readonly bags = new Map<string, Phaser.GameObjects.Sprite>();
   private readonly target: Phaser.GameObjects.Sprite;
   private readonly marker: Phaser.GameObjects.Sprite;
@@ -171,6 +176,7 @@ export class EffectsView {
     depth: number,
     opts: { delay?: number; scale?: number; origin?: [number, number] } = {},
   ): void {
+    if (this.lowPower && DECORATIVE.has(name)) return;
     const run = () => {
       const s = this.scene.add
         .sprite(Math.round(x), Math.round(y), 'fx', `${name}_0`)

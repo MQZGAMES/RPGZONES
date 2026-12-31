@@ -2,9 +2,16 @@
 import { loadWorldFont } from '../rendering/text';
 import Phaser from 'phaser';
 import { ASSETS, SHEETS } from '../../assets';
+import { recordError } from '../../integration/errorLog';
 import { PROPS } from '../../data/props';
 
 export const HUMANOID_DIRS = ['down', 'left', 'right', 'up'] as const;
+
+/** Adianta para o cache do navegador os desenhos que a cena vai pedir, com prioridade baixa (falhas são ignoradas: a cena baixa de novo). */
+export function prefetchArt(): void {
+  const urls = [ASSETS.tiles.url, ASSETS.objects.url, ASSETS.icons.url, ASSETS.fx.url, ASSETS.font.url, ASSETS.font.xmlUrl];
+  for (const url of urls) void fetch(url, { priority: 'low' }).then((r) => r.blob()).catch(() => undefined);
+}
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -12,6 +19,9 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload(): void {
+    const onProgress = this.registry.get('onArtProgress') as ((p: number) => void) | undefined;
+    if (onProgress) this.load.on('progress', onProgress);
+    this.load.on('loaderror', (f: { key: string }) => recordError('arquivo', `Não baixou o desenho: ${f.key}`));
     this.load.spritesheet('tiles', ASSETS.tiles.url, { frameWidth: 16, frameHeight: 16 });
     this.load.atlas('objects', ASSETS.objects.url, ASSETS.objects.json);
     this.load.atlas('icons', ASSETS.icons.url, ASSETS.icons.json);

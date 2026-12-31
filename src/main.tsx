@@ -6,12 +6,17 @@ import './styles/index.css';
 import { App } from './app/App';
 import { installZoomGuard } from './app/preventZoom';
 import { installPwa } from './app/pwa';
+import { ErrorBoundary } from './app/ErrorBoundary';
+import { installErrorLog } from './integration/errorLog';
 
+installErrorLog();
 installZoomGuard();
 installPwa();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );

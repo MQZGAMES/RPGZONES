@@ -1,5 +1,5 @@
 // Composição do HUD sobre o canvas. Layout próprio para toque (celular) e para desktop.
-import { useLocal, useSession } from '../../integration/game-ui-bridge/hooks';
+import { useLocal, usePrefs, useSession } from '../../integration/game-ui-bridge/hooks';
 import { InventoryPanel } from '../inventory/InventoryPanel';
 import { CharacterPanel } from '../character/CharacterPanel';
 import { SpellBookPanel } from '../spells/SpellBookPanel';
@@ -16,7 +16,8 @@ import { ActorMenu, GoingTo, HudButton as MenuButton, InvitePrompt, PartyPanel, 
 import { DesktopActionBar, TouchActions } from './ActionControls';
 import { DeathOverlay, FpsCounter, LevelUpToast, MessageLog, PkToast, RegionBanner } from './Overlays';
 
-export function Hud({ zoomBias, setZoomBias, showFps, setShowFps, showLog, setShowLog }: { zoomBias: number; setZoomBias: (v: number) => void; showFps: boolean; setShowFps: (v: boolean) => void; showLog: boolean; setShowLog: (v: boolean) => void }) {
+export function Hud() {
+  const { showFps, showLog } = usePrefs();
   const session = useSession();
   const panel = useLocal((s) => s.panel);
   const touch = useLocal((s) => s.touch);
@@ -76,7 +77,7 @@ export function Hud({ zoomBias, setZoomBias, showFps, setShowFps, showLog, setSh
       {panel === 'hotbar' && <HotbarPanel onClose={close} />}
       {panel === 'minimap' && <MinimapPanel onClose={close} />}
       {panel === 'players' && <PlayersPanel onClose={close} />}
-      {panel === 'settings' && <SettingsPanel onClose={close} zoomBias={zoomBias} setZoomBias={setZoomBias} showFps={showFps} setShowFps={setShowFps} showLog={showLog} setShowLog={setShowLog} />}
+      {panel === 'settings' && <SettingsPanel onClose={close} />}
       {panel === 'help' && <HelpPanel onClose={close} touch={touch} />}
       <PartyPanel />
       <DeathOverlay />

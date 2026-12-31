@@ -63,6 +63,7 @@ export function heroSay(
   if (w.now - last < cooldownMs || w.now - h.brain.lastSpokeAt < 2500) return false;
   const lines = h.hero.lines[key];
   if (!lines?.length) return false;
+  if (SMALL_TALK.has(key) && !concernsHuman(w, h, vars) && !takeTurn(w, h)) return false;
   let text = lines[w.rng.int(0, lines.length - 1)]!;
   for (const [k, v] of Object.entries(vars)) text = text.split(`{${k}}`).join(String(v));
   // cada um escreve do seu jeito (gírias, sem acento, exclamações...), e nunca do mesmo jeito duas vezes
@@ -71,6 +72,32 @@ export function heroSay(
   h.brain.lastSpokeAt = w.now;
   w.events.emit('speech', { entityId: h.id, name: h.character.name, text, position: { x: h.x, y: h.y }, key });
   return true;
+}
+
+/**
+ * Conversa fiada: numa roda cheia, as pessoas esperam a vez. Avisos de perigo, pedidos de ajuda, combate
+ * e respostas ao jogador não entram aqui e saem sempre.
+ */
+const SMALL_TALK = new Set<HeroLineKey>([
+  'hunt', 'town', 'sell', 'buy', 'upgrade', 'bank', 'train', 'trainDone', 'skillUp', 'kill', 'idle', 'explore', 'comment',
+  'invite', 'inviteAccept', 'inviteDecline', 'goal', 'supplyRun', 'greetPlayer', 'greetHero', 'replyHero', 'lfg', 'tradeBuy', 'tradeSell', 'tired',
+]);
+/** Quem está a até tantos tiles ouve; no máximo 2 falas de conversa fiada nesse tempo. */
+const EARSHOT = 9;
+const TURN_MS = 4000;
+const TURN_VOICES = 2;
+const recentTalk = new WeakMap<World, { at: number; x: number; y: number }[]>();
+
+const concernsHuman = (w: World, h: HeroEntity, vars: Record<string, string | number>): boolean =>
+  Object.values(vars).includes(w.human.character.name) || (partyOf(w, h.id)?.members.includes(w.human.id) ?? false);
+
+function takeTurn(w: World, h: HeroEntity): boolean {
+  const recent = (recentTalk.get(w) ?? []).filter((t) => w.now - t.at < TURN_MS);
+  const near = recent.filter((t) => Math.max(Math.abs(t.x - h.x), Math.abs(t.y - h.y)) <= EARSHOT);
+  const free = near.length < TURN_VOICES;
+  if (free) recent.push({ at: w.now, x: h.x, y: h.y });
+  recentTalk.set(w, recent);
+  return free;
 }
 
 /** Falas de brincadeira (ganham um "kkk"/"haha" de quem escreve assim). */

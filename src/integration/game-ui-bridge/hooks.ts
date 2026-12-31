@@ -3,6 +3,7 @@ import { createContext, useContext, useRef, useSyncExternalStore } from 'react';
 import type { GameSession } from './GameSession';
 import type { Store, UiLocalState } from './store';
 import type { UiSnapshot } from './snapshot';
+import { prefs, type Prefs } from './prefs';
 
 export const SessionContext = createContext<GameSession | null>(null);
 
@@ -50,4 +51,9 @@ export function useSnap<T>(selector: (s: UiSnapshot) => T, eq?: (a: T, b: T) => 
 
 export function useLocal<T>(selector: (s: UiLocalState) => T, eq?: (a: T, b: T) => boolean): T {
   return useStoreSelector(useSession().local, selector, eq);
+}
+
+/** Preferências do aparelho (tela, bateria, atalhos). */
+export function usePrefs(): Prefs {
+  return useSyncExternalStore(prefs.subscribe, prefs.get);
 }

@@ -8,6 +8,7 @@ import { PropsView } from '../rendering/PropsView';
 import { RoofView } from '../rendering/RoofView';
 import { EntityViews } from '../rendering/EntityViews';
 import { EffectsView } from '../rendering/EffectsView';
+import { recordError } from '../../integration/errorLog';
 import { CameraController } from '../camera/CameraController';
 import { InputController } from '../input/InputController';
 
@@ -20,6 +21,7 @@ export class WorldScene extends Phaser.Scene {
   private effects!: EffectsView;
   private cam!: CameraController;
   private inputCtl!: InputController;
+  private shown = false;
   private unsub: (() => void)[] = [];
 
   constructor() {
@@ -37,6 +39,7 @@ export class WorldScene extends Phaser.Scene {
     this.effects = new EffectsView(this, this.session, this.views);
     this.cam = new CameraController(this, w.map.width * 16, w.map.height * 16);
     this.setZoomBias(Number(this.registry.get('zoomBias') ?? 0));
+    this.setLowPower(Boolean(this.registry.get('lowPower')));
     this.inputCtl = new InputController(this, this.session, this.views, this.effects);
     this.unsub.push(this.session.sim.events.on('doorChanged', (e) => this.props.setDoor(e.doorId, e.open)));
     for (const [id, open] of w.doorsOpen) this.props.setDoor(id, open);
@@ -56,7 +59,22 @@ export class WorldScene extends Phaser.Scene {
     this.cam.resize();
   }
 
+  /** Economia de bateria: água, luzes e brilhos param; o que informa o combate continua. */
+  setLowPower(on: boolean): void {
+    this.mapView.animated = !on;
+    this.props.animated = !on;
+    this.effects.lowPower = on;
+  }
+
   override update(_time: number, delta: number): void {
+    try {
+      this.draw(delta);
+    } catch (e) {
+      recordError('desenho', e);
+    }
+  }
+
+  private draw(delta: number): void {
     const s = this.session;
     s.frame(delta);
     const w = s.sim.world;
@@ -64,10 +82,15 @@ export class WorldScene extends Phaser.Scene {
     this.views.sync(now, w.player.targetId, this.cameras.main.worldView);
     const pp = renderPos(w.player, now);
     this.cam.update(pp.x * 16 + 8, pp.y * 16 + 4, delta);
-    this.roofs.update(delta, w.ui.buildingId, pp.x, pp.y, w.player.x, w.player.y);
+    this.roofs.update(delta, w.ui.buildingId, pp.x, pp.y, w.player.x, w.player.y, this.cameras.main.worldView);
     this.mapView.update(delta);
     this.props.update(delta, this.cameras.main.worldView);
     this.effects.update(now);
+    if (!this.shown) {
+      // o primeiro quadro completo já foi montado: a tela de carregamento pode sair
+      this.shown = true;
+      (this.registry.get('onReady') as (() => void) | undefined)?.();
+    }
   }
 
   private cleanup(): void {
@@ -76,5 +99,6 @@ export class WorldScene extends Phaser.Scene {
     this.scale.off('resize', this.onResize, this);
     this.inputCtl?.destroy();
     this.effects?.destroy();
+    this.roofs?.destroy();
   }
 }

@@ -80,6 +80,15 @@
   [data-testid='game-canvas-host'] canvas {
     image-rendering: pixelated;
   }
+  /* barra de carregamento: listras que andam mostram que o jogo segue trabalhando mesmo numa etapa demorada */
+  .load-bar {
+    background: repeating-linear-gradient(-45deg, #e0b03a 0 10px, #c99527 10px 20px);
+    background-size: 28.28px 100%;
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.28),
+      inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+    animation: load-stripes 0.8s linear infinite;
+  }
   /* molduras 9-slice geradas pelo pipeline de arte (fatia de 8 px exibida em 2x) */
   .frame-dark {
     border: 16px solid transparent;
@@ -230,6 +239,11 @@
   }
 }
 
+/* economia de bateria: animações contínuas da interface param (avisos e barras continuam) */
+.low-power .anim-glow {
+  animation: none;
+}
+
 /* HUD um pouco maior em monitores grandes (o layout base é desenhado para celulares) */
 @media (min-width: 1280px) and (pointer: fine) {
   .hud-scale {
@@ -241,5 +255,11 @@
   .hud-scale {
     zoom: 1.4;
     --hud-zoom: 1.4;
+  }
+}
+
+@keyframes load-stripes {
+  to {
+    background-position-x: 28.28px;
   }
 }

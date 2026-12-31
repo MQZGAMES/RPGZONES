@@ -28,9 +28,13 @@ function heroDefOf(data: GameData, c: CharacterState): HeroDef {
   return Object.values(data.heroes).find((d) => d.slotId === c.id) ?? customHeroDef(c);
 }
 import { canAttackActor, type PartySetting, type WarMode, type WorldPvpMode } from '../../game/social/social';
+import { errorLog, recordError } from '../errorLog';
+import { setOnlinePref } from './onlinePrefs';
 import { createLocalStore, createSnapshotStore, type Panel, type Store, type UiLocalState } from './store';
 
 const PUBLISH_MS = 80;
+/** Com economia de bateria a interface atualiza menos vezes (eventos importantes continuam na hora). */
+const PUBLISH_LOW_POWER_MS = 200;
 /** Save automático (navegador) e, com conta conectada, envio ao GitHub: a cada 1 minuto. */
 const AUTOSAVE_MS = 60000;
 
@@ -51,25 +55,6 @@ export interface SessionOptions {
 
 const AUTO_KEY = 'rpgzones:auto';
 const MARKET_KEY = 'rpgzones:market';
-/** Quem o jogador deixou logado/deslogado (id do personagem -> logado?). Sem registro, todos entram logados. */
-export const ONLINE_KEY = 'rpgzones:online';
-
-/** Preferência de login com IA salva neste aparelho. */
-export function onlinePrefs(): Record<string, boolean> {
-  try {
-    return (JSON.parse(localStorage.getItem(ONLINE_KEY) ?? '{}') as Record<string, boolean>) ?? {};
-  } catch {
-    return {};
-  }
-}
-function setOnlinePref(id: string, on: boolean): void {
-  try {
-    localStorage.setItem(ONLINE_KEY, JSON.stringify({ ...onlinePrefs(), [id]: on }));
-  } catch {
-    // sem armazenamento: vale só nesta partida
-  }
-}
-
 export class GameSession {
   readonly sim: GameSimulation;
   readonly snapshot: Store<UiSnapshot>;
@@ -80,6 +65,7 @@ export class GameSession {
   private version = 0;
   private dirty = true;
   private lastPublish = 0;
+  private publishMs = PUBLISH_MS;
   private msgSeq = 0;
   private disposers: (() => void)[] = [];
   private autosaveTimer: ReturnType<typeof setInterval> | null = null;
@@ -136,6 +122,10 @@ export class GameSession {
     this.local = createLocalStore(opts.touch);
     this.publishOffline();
     this.wireEvents();
+    errorLog.setContext(() => {
+      const p = this.sim.world.player;
+      return `${p.character.vocation} nível ${p.character.level} em ${p.x},${p.y}; vida ${p.character.health}/${p.stats.maxHealth}; ${this.sim.world.heroes.size} heróis; ${this.local.get().fps} fps; painel ${this.local.get().panel ?? 'nenhum'}; toque ${this.local.get().touch ? 'sim' : 'não'}`;
+    });
   }
 
   /** Personagens fora do jogo (o progresso salvo deles). */
@@ -322,9 +312,18 @@ export class GameSession {
   }
 
   /** Chamado pela cena Phaser a cada quadro. */
+  setLowPower(on: boolean): void {
+    this.publishMs = on ? PUBLISH_LOW_POWER_MS : PUBLISH_MS;
+  }
+
   frame(deltaMs: number): void {
     if (this.disposed) return;
-    this.sim.update(deltaMs);
+    // um erro num quadro não pode parar o laço do motor (o jogo congelaria): registra e segue no próximo
+    try {
+      this.sim.update(deltaMs);
+    } catch (e) {
+      recordError('simulação', e);
+    }
     const now = performance.now();
     this.frames++;
     if (now - this.fpsAt >= 1000) {
@@ -332,7 +331,7 @@ export class GameSession {
       this.frames = 0;
       this.fpsAt = now;
     }
-    if (this.dirty || now - this.lastPublish >= PUBLISH_MS) this.publish(now);
+    if (this.dirty || now - this.lastPublish >= this.publishMs) this.publish(now);
   }
 
   publish(now = performance.now()): void {
@@ -413,6 +412,7 @@ export class GameSession {
     this.disposers = [];
     this.sim.events.clear();
     this.audio.setMusic(null);
+    errorLog.setContext(null);
   }
 
   // ------------------------------------------------------------------ comandos da interface

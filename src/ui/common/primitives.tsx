@@ -10,6 +10,8 @@ import {
 import { ASSETS, SHEETS } from '../../assets';
 import { useTap } from './useTap';
 
+export { PixelButton } from './PixelButton';
+
 export function ItemIcon({
   icon,
   size = 32,
@@ -112,43 +114,6 @@ export function Bar({
         </span>
       )}
     </div>
-  );
-}
-
-export function PixelButton({
-  children,
-  onClick,
-  variant = 'stone',
-  disabled,
-  className = '',
-  title,
-  ariaLabel,
-  type = 'button',
-  'data-testid': testId,
-}: {
-  children: ReactNode;
-  onClick?: () => void;
-  variant?: 'stone' | 'gold';
-  disabled?: boolean;
-  className?: string;
-  title?: string;
-  ariaLabel?: string;
-  type?: 'button' | 'submit';
-  'data-testid'?: string;
-}) {
-  const tap = useTap(onClick, disabled);
-  return (
-    <button
-      type={type}
-      title={title}
-      aria-label={ariaLabel}
-      disabled={disabled}
-      {...tap}
-      data-testid={testId}
-      className={`${variant === 'gold' ? 'btn-gold' : 'btn-pixel'} text-sm leading-tight ${className}`}
-    >
-      {children}
-    </button>
   );
 }
 
