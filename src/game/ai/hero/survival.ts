@@ -10,9 +10,9 @@ import { canEnter, isMoving, tryStep } from '../../movement/movement';
 import { allActors, type World } from '../../simulation/World';
 import { actorById, attackedRecently, atWar, isPzLocked, partyOf } from '../../social/social';
 import { isPz, isSolid } from '../../world/GameMap';
-import { isRanged, ROLES } from '../heroRoles';
+import { isRanged } from '../heroRoles';
 import { personaOf, spellAverage } from '../heroTactics';
-import { alliesNear, assess, heroDpsVs, monsterDps, monsterMaxHit } from '../heroThreat';
+import { alliesNear, assess, basicHitVs, heroDpsVs, monsterDps, monsterMaxHit } from '../heroThreat';
 import { leaderOnly } from './follow';
 import { loyalToHuman } from './group';
 import { kiteWorks } from './kiting';
@@ -203,7 +203,7 @@ export function smartStrike(
 ): 'cast' | 'skip' | 'none' {
   if (!ids?.length) return 'none';
   const voc = h.character.vocation;
-  const basicHit = (heroDpsVs(w, h, target) * (h.stats.attackIntervalMs / 1000)) / (1.12 * ROLES[voc].dpsMul);
+  const basicHit = basicHitVs(w, h, target);
   if (!fleeing && target.hp <= basicHit * 0.9) return 'skip';
   const lv = h.character.level;
   const reserve = minManaPct * h.stats.maxMana;

@@ -30,11 +30,16 @@ export function distanceHitChance(skill: number): number {
   return Math.min(0.98, 0.82 + skill * 0.006);
 }
 
-/** Dano fixo de varinhas/cajados com pequeno bônus de Magic Level. */
-/** Golpe de varinha/cajado: dano da arma + metade do poder mágico. */
+/** Dano médio de um golpe de varinha/cajado. */
+export function averageWandHit([min, max]: readonly [number, number], magicPower: number, vocationModifier: number): number {
+  return ((min + max) / 2 + magicPower * 0.5) * (1 + (min + max) / 2 / WAND_HIT_SCALE) * vocationModifier;
+}
+
+/** Golpe de varinha/cajado: dano da arma + metade do poder mágico, multiplicado pela qualidade da varinha. */
 export function rollWandDamage(range: readonly [number, number], magicPower: number, vocationModifier: number, rng: Rng): number {
   const [min, max] = range;
-  return Math.max(1, Math.round((min + (max - min) * rng.next() + magicPower * 0.5) * vocationModifier));
+  const quality = 1 + (min + max) / 2 / WAND_HIT_SCALE;
+  return Math.max(1, Math.round((min + (max - min) * rng.next() + magicPower * 0.5) * quality * vocationModifier));
 }
 
 export interface FormulaInput {
@@ -46,8 +51,13 @@ export interface FormulaInput {
   wandPower?: number;
 }
 
-/** Quanto a varinha reforça as magias de ataque: +1% a cada 1,5 de dano médio dela (a do nível 100 mais que dobra). */
-export const WAND_SPELL_SCALE = 150;
+/**
+ * How much the wand multiplies a mage: 1 + average wand damage / scale, for attack spells and for the basic hit.
+ * A sword or bow multiplies by the wearer's Attack, which also comes from gear, so their damage grows almost with the
+ * square of the gear; with a weak wand factor the mages fell to half of it from level 45 on (docs/BALANCE.md).
+ */
+export const WAND_SPELL_SCALE = 60;
+export const WAND_HIT_SCALE = 100;
 
 /** Faixa [mín, máx] de uma magia (dano ou cura) antes de mitigação. */
 export function spellRange(f: SpellFormula, input: FormulaInput, vocationModifier: number): [number, number] {

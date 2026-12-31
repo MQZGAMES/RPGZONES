@@ -6,11 +6,13 @@
 // continuam batendo. Dano esperado = Σ tempo_para_matar(i) × dps_das_que_ainda_vivem.
 // Margem = vida efetiva ÷ dano esperado. ≥ 1,6 segura · 1,0–1,6 arriscada · < 1,0 perde.
 import { monsterList, monstersWithin } from '../entities/monsterQuery';
-import { blockChance, maxWeaponDamage } from '../../domain/rules/damage';
+import { averageWandHit, blockChance, maxWeaponDamage } from '../../domain/rules/damage';
 import { weaponSkillLevel } from '../../domain/rules/stats';
 import { manaRegenPerSecond } from '../../domain/rules/regen';
 import { chebyshev } from '../../domain/value-objects/position';
 import { ROLES } from './heroRoles';
+import { spellAverage } from './heroTactics';
+import type { Element } from '../../domain/value-objects/element';
 import { actorById, partyOf } from '../social/social';
 import type { HeroEntity, MonsterEntity, PlayerEntity } from '../entities/types';
 import type { World } from '../simulation/World';
@@ -49,13 +51,13 @@ export function monsterMaxHit(h: HeroEntity, m: MonsterEntity): number {
   return max * (1 - h.stats.damageReduction);
 }
 
-/** Dano médio por segundo do personagem contra esta criatura (armadura e resistência dela descontadas). */
-export function heroDpsVs(w: World, h: PlayerEntity, m: MonsterEntity, live = false): number {
+/** Dano médio do golpe básico contra esta criatura (armadura e resistência dela descontadas), sem as magias. */
+export function basicHitVs(w: World, h: PlayerEntity, m: MonsterEntity): number {
   const voc = w.data.vocations[h.character.vocation];
   const weapon = h.stats.weapon;
   let avg: number;
   if (weapon.kind === 'wand')
-    avg = ((weapon.damage?.[0] ?? 4) + (weapon.damage?.[1] ?? 8)) / 2 + h.stats.magicPower * 0.5;
+    avg = averageWandHit(weapon.damage ?? [4, 8], h.stats.magicPower, voc.damage.magic);
   else {
     const mod =
       (weapon.kind === 'distance' ? voc.damage.distance * (1 + h.stats.distanceDamageBonus) : voc.damage.melee) *
@@ -70,7 +72,30 @@ export function heroDpsVs(w: World, h: PlayerEntity, m: MonsterEntity, live = fa
   }
   if (weapon.element === 'physical') avg = Math.max(1, avg - m.def.armor * 0.75);
   const res = m.def.resistances?.[weapon.element];
-  if (res !== undefined) avg *= res;
+  return res !== undefined ? avg * res : avg;
+}
+
+/** Quanto das brechas de magia (uma a cada 2 s) um mago usa de fato numa caça (medido: perto de metade). */
+const MAGE_CAST_RATE = 0.55;
+
+/** Damage spells of the character by element: recomputed only when the stats object changes (new gear, level, buff). */
+const spellPowerCache = new WeakMap<object, { element: Element; avg: number }[]>();
+function spellPower(w: World, h: PlayerEntity): { element: Element; avg: number }[] {
+  let list = spellPowerCache.get(h.stats);
+  if (!list) {
+    list = w.data.vocations[h.character.vocation].spells
+      .map((id) => w.data.spells[id])
+      .filter((s) => !!s && s.effect === 'damage' && h.character.level >= s.minLevel)
+      .map((s) => ({ element: s!.element, avg: spellAverage(w, h, s!.id) }));
+    spellPowerCache.set(h.stats, list);
+  }
+  return list;
+}
+
+/** Dano médio por segundo do personagem contra esta criatura (armadura e resistência dela descontadas). */
+export function heroDpsVs(w: World, h: PlayerEntity, m: MonsterEntity, live = false): number {
+  let avg = basicHitVs(w, h, m);
+  const seconds = h.stats.attackIntervalMs / 1000;
   // sem arma nas mãos os feitiços fazem o dano (a magia vale sem arma): estimativa pela fórmula das magias básicas,
   // limitada pela mana que dá para gastar numa luta (~30 s): a regeneração, a mana atual e as poções de mana, com 30%
   // indo para a cura. Sem isso o mago desarmado e sem poção de mana achava que matava como se a mana fosse infinita
@@ -87,15 +112,18 @@ export function heroDpsVs(w: World, h: PlayerEntity, m: MonsterEntity, live = fa
       (manaRegenPerSecond(w.data, h.character.vocation, lv) +
         (h.character.mana + Math.min(potMana, h.stats.maxMana * 3)) / 30) *
       0.7;
-    const interval = h.stats.attackIntervalMs / 1000;
-    const spellPerInterval = Math.min(perCast, (manaPerSec / cost) * perCast * interval);
+    const spellPerInterval = Math.min(perCast, (manaPerSec / cost) * perCast * seconds);
     avg = Math.max(avg, spellPerInterval);
   }
-  // magias de ataque somam um pouco mais que o golpe básico
-  const mul = 1.12 * ROLES[h.character.vocation].dpsMul;
   // numa luta de verdade (`live`) a parte das magias só vale com mana para conjurá-las: mago seco bate só de varinha
   const spells = live && h.character.equipment.mainHand ? spellBudget(w, h) : 1;
-  return Math.max(0.5, avg * (1 + (mul - 1) * spells)) / (h.stats.attackIntervalMs / 1000);
+  // magos: as magias fazem a maior parte do dano, então entram pela fórmula real delas (acompanha varinha e nível);
+  // Knight e Paladin: somam um pouco ao golpe básico
+  const power = h.stats.weapon.kind === 'wand' ? spellPower(w, h) : [];
+  const extra = power.length
+    ? (power.reduce((s, p) => s + p.avg * (m.def.resistances?.[p.element] ?? 1), 0) / power.length) * MAGE_CAST_RATE * (seconds / 2)
+    : avg * (1.12 * ROLES[h.character.vocation].dpsMul - 1);
+  return Math.max(0.5, avg + extra * spells) / seconds;
 }
 
 /**
