@@ -4,10 +4,11 @@
 // também iniciam o ataque básico.
 import { HOTBAR_SETS } from '../../domain/rules/hotbar';
 import type { HotbarSlotView } from '../../integration/game-ui-bridge/snapshot';
-import { useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
+import { usePrefs, useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
 import { ItemIcon } from '../common/primitives';
 import { HOLD_MS, useHoldRepeat } from '../common/useHoldRepeat';
 import { SpellButton } from './SpellButton';
+import { ThumbArc } from './ThumbArc';
 
 /** Um atalho: magia, item/poção (com quantidade e recarga) ou vazio (toque abre a configuração). */
 export function HotbarSlot({ slot, size, keyHint }: { slot: HotbarSlotView; size: number; keyHint?: string }) {
@@ -151,9 +152,9 @@ export function HotbarSetButton({ width, height }: { width: number; height: numb
   );
 }
 
+/** Atalhos no toque: a grade 3x3 ou o arco do polegar (escolha do jogador em Menu > Controles). */
 export function TouchActions() {
-  const hotbar = useSnap((s) => s.hotbar);
-  const cols = `${TOUCH_SLOT}px ${TOUCH_SLOT}px ${TOUCH_SLOT}px`;
+  const { hotbarLayout } = usePrefs();
   return (
     <div className="safe-bottom pointer-events-none absolute bottom-0 right-0 z-20 pb-1 pr-[max(6px,env(safe-area-inset-right))]">
       <div className="pointer-events-none flex flex-col items-end gap-1" data-testid="touch-actions">
@@ -163,18 +164,26 @@ export function TouchActions() {
           <HotbarSetButton width={34} height={30} />
           <SelectActorButton width={TOUCH_GRID_W - 8 - 34 - 4} height={30} />
         </div>
-        <div
-          className="pointer-events-auto grid items-center justify-items-center p-[4px]"
-          style={{ gridTemplateColumns: cols, gridTemplateRows: cols, gap: TOUCH_GAP }}
-          data-testid="touch-grid"
-        >
-          {hotbar.map((slot) => (
-            <div key={slot.index} style={{ gridRow: TOUCH_CELLS[slot.index]![0], gridColumn: TOUCH_CELLS[slot.index]![1] }}>
-              <HotbarSlot slot={slot} size={TOUCH_SLOT} keyHint={String(slot.index + 1)} />
-            </div>
-          ))}
-        </div>
+        {hotbarLayout === 'arc' ? <ThumbArc /> : <TouchGrid />}
       </div>
+    </div>
+  );
+}
+
+function TouchGrid() {
+  const hotbar = useSnap((s) => s.hotbar);
+  const cols = `${TOUCH_SLOT}px ${TOUCH_SLOT}px ${TOUCH_SLOT}px`;
+  return (
+    <div
+      className="pointer-events-auto grid items-center justify-items-center p-[4px]"
+      style={{ gridTemplateColumns: cols, gridTemplateRows: cols, gap: TOUCH_GAP }}
+      data-testid="touch-grid"
+    >
+      {hotbar.map((slot) => (
+        <div key={slot.index} style={{ gridRow: TOUCH_CELLS[slot.index]![0], gridColumn: TOUCH_CELLS[slot.index]![1] }}>
+          <HotbarSlot slot={slot} size={TOUCH_SLOT} keyHint={String(slot.index + 1)} />
+        </div>
+      ))}
     </div>
   );
 }

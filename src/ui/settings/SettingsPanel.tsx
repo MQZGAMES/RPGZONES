@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { HotbarLayoutChoice } from './HotbarLayoutChoice';
 import { useLocal, usePrefs, useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
 import { setPrefs, type BatteryMode } from '../../integration/game-ui-bridge/prefs';
 import { ErrorReportSection } from '../common/ErrorReport';
@@ -30,6 +31,7 @@ const BATTERY: readonly (readonly [BatteryMode, string])[] = [
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const { zoomBias, showFps, showLog, battery } = usePrefs();
   const session = useSession();
+  const touch = useLocal((l) => l.touch);
   const audio = session.audio;
   const [s, setS] = useState(audio.getSettings());
   const saving = useLocal((l) => l.saving);
@@ -108,6 +110,12 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       <h3 className="mb-1 mt-3 text-[13px] text-gold">Modo guerra</h3>
       <WarOptions />
       <h3 className="mb-1 mt-3 text-[13px] text-gold">Controles</h3>
+      {touch && (
+        <>
+          <p className="text-[12px] text-muted">Atalhos de magias e poções</p>
+          <HotbarLayoutChoice />
+        </>
+      )}
       <div className="flex flex-wrap gap-2">
         <PixelButton onClick={() => session.setPanel('hotbar')} data-testid="settings-hotbar">
           Configurar atalhos
@@ -370,8 +378,8 @@ export function HelpPanel({ onClose, touch }: { onClose: () => void; touch: bool
     <Panel title="Controles" onClose={onClose} icon="ui_hand">
       <h3 className="mb-1 text-[13px] text-gold">Toque</h3>
       {line('Andar', 'Arraste no lado esquerdo (joystick) ou toque no chão')}
-      {line('Alvo', 'Toque no monstro ou no botão Atacar')}
-      {line('Atalhos 1–9', 'Teclado 3×3 ao lado do Atacar (1 2 3 / 4 5 6 / 7 8 9)')}
+      {line('Alvo', 'Toque no monstro; as magias de ataque também miram sozinhas')}
+      {line('Atalhos 1–9', 'No canto direito: toque usa, segurar repete. Em grade ou em arco (Menu > Controles)')}
       {line('Conversar / loot', 'Toque no NPC ou no saco, ou no botão de ação')}
       <h3 className="mb-1 mt-3 text-[13px] text-gold">Teclado e mouse</h3>
       {line('WASD / setas', 'Andar (8 direções)')}
@@ -380,7 +388,7 @@ export function HelpPanel({ onClose, touch }: { onClose: () => void; touch: bool
       {line('1 – 9', 'Atalhos da barra (a mesma ordem do celular)')}
       {line('Q · R', 'Poção de vida · poção de mana')}
       {line('E / Enter', 'Interagir')}
-      {line('I · C · K', 'Mochila · Personagem · Grimório')}
+      {line('I · C · K · J', 'Mochila · Personagem · Grimório · Bestiário')}
       {line('Esc', 'Fechar janelas / menu')}
       {!touch && (
         <p className="mt-2 text-[12px] text-muted">
