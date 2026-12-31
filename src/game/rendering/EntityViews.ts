@@ -447,7 +447,7 @@ export class EntityViews {
 
   /** Centro do desenho de uma entidade no mundo (para testes e para apontar coisas na tela). */
   centerOf(id: string): { x: number; y: number } | null {
-    const v = this.monsters.get(id) ?? this.npcs.get(id) ?? this.heroes.get(id);
+    const v = id === this.world.human.id ? this.player : (this.monsters.get(id) ?? this.npcs.get(id) ?? this.heroes.get(id));
     if (!v || !v.container.visible) return null;
     return { x: v.container.x, y: v.container.y - v.height / 2 };
   }

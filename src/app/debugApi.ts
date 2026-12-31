@@ -25,7 +25,7 @@ export function installDebugApi(session: GameSession, getGame?: () => Phaser.Gam
     fps: () => session.local.get().fps,
     player: () => {
       const p = sim.world.player;
-      return { x: p.x, y: p.y, hp: p.character.health, mana: p.character.mana, level: p.character.level, xp: p.character.experience, gold: p.character.gold, target: p.targetId, dead: p.dead, attack: p.stats.attack, power: p.stats.magicPower, inventory: p.character.inventory.filter(Boolean), equipment: p.character.equipment, vocation: p.character.vocation };
+      return { id: p.id, name: p.character.name, x: p.x, y: p.y, hp: p.character.health, mana: p.character.mana, level: p.character.level, xp: p.character.experience, gold: p.character.gold, target: p.targetId, dead: p.dead, attack: p.stats.attack, power: p.stats.magicPower, inventory: p.character.inventory.filter(Boolean), equipment: p.character.equipment, vocation: p.character.vocation };
     },
     monsters: () => [...sim.world.monsters.values()].map((m) => ({ id: m.id, type: m.def.id, x: m.x, y: m.y, hp: m.hp, alive: m.alive, state: m.state })),
     /** Dá itens e ouro ao personagem e põe no nível pedido (para conferir telas e fluxos). */
@@ -64,6 +64,8 @@ export function installDebugApi(session: GameSession, getGame?: () => Phaser.Gam
     walkGoal: () => sim.world.player.pathGoal,
     actorMenu: () => session.local.get().actorMenu,
     screenOf: (id: string) => session.screenOf(id),
+    /** Personagem que está na tela: o seu ou o que você assiste. */
+    viewed: () => ({ id: session.viewed.id, watching: session.watching, name: session.viewed.character.name }),
     stop: () => sim.stop(),
     /** Teste de carga: põe N personagens de IA no mundo (não salvos), níveis 8–37, vocações alternadas. */
     spawnBots: (n: number) => {
