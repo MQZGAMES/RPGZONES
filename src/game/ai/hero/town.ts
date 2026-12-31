@@ -1,4 +1,5 @@
 // The town visit: planning the errands, selling, shopping, banking.
+import { freeSlots } from '../../../domain/rules/inventory';
 import { countItem } from '../../../domain/rules/inventory';
 import { offersFor, shopPrices } from '../../../domain/rules/market';
 import { bestPotionFor, potionAmount } from '../../../domain/rules/potions';
@@ -36,18 +37,23 @@ import {
   savingForGoal,
   unarmed,
 } from './supplies';
+import { potionCost, supplyPlan } from './supplyPlan';
 import { startTraining } from './training';
 import { heroSay } from './voice';
+
+/** Poções de um tipo por compra (o estoque de uma caça inteira). */
+const MAX_BUY = 80;
 
 /** Há o que resolver numa passada pela vila (loot para vender, ouro para guardar, poções ou itens para comprar)? */
 export function townErrands(w: World, h: HeroEntity): boolean {
   const c = h.character;
   if (w.now < h.brain.nextTownAt) return false;
   const spendable = c.gold + c.bankGold + lootValue(w, h);
-  if (lootValue(w, h) >= 40 || c.gold - keepGold(w, h) > 80) return true;
-  if (potionHeal(w, h) < healGoal(h, w.now) * 0.8 && spendable >= potionPrice(w) * 4) return true;
-  if (manaGoal(w, h) && manaStock(w, h) < manaGoal(w, h) * 0.8 && spendable >= 270) return true;
-  return !!bestUpgrade(w, h, c.gold + c.bankGold - keepGold(w, h) - 40);
+  // (coisa pequena espera: cada parada de um segura o grupo inteiro na cidade)
+  if (lootValue(w, h) >= 400 + c.level * 120 || freeSlots(c.inventory) < 8) return true;
+  if (potionHeal(w, h) < healGoal(h, w.now) * 0.5 && spendable >= potionPrice(w) * 8) return true;
+  if (manaGoal(w, h) && manaStock(w, h) < manaGoal(w, h) * 0.5 && spendable >= 540) return true;
+  return !!bestUpgrade(w, h, c.gold + c.bankGold - keepGold(w, h) - 40 - supplyPlan(w, h).minCost);
 }
 
 export function planTown(w: World, h: HeroEntity, only?: TownStep[], then: HeroMode = 'decide', heal = false): void {
@@ -59,9 +65,9 @@ export function planTown(w: World, h: HeroEntity, only?: TownStep[], then: HeroM
   else {
     const earn = lootValue(w, h);
     const price = potionPrice(w);
-    // poções vêm antes de equipamento: o dinheiro do estoque de cura fica reservado
+    // poções vêm antes de equipamento: o dinheiro do estoque mínimo fica reservado (ver supplyPlan)
     const noWeapon = unarmed(h);
-    const potReserve = !noWeapon && potionHeal(w, h) < healGoal(h, w.now) * 0.6 ? price * 10 : 0;
+    const potReserve = noWeapon ? 0 : supplyPlan(w, h).minCost;
     const budget = c.gold + earn + c.bankGold - keepGold(w, h) - 40 - potReserve;
     // sem arma (morte de caveira vermelha): a arma é a primeira compra, com o que houver, antes de poções e armaduras
     const up =
@@ -79,7 +85,7 @@ export function planTown(w: World, h: HeroEntity, only?: TownStep[], then: HeroM
       if (!npc || chebyshev(npc, h.brain.townAnchor ?? anchor) > 45) continue;
       const sells = shop.buys.some((o) => sellable(w, h, o.itemId));
       const wantMana =
-        !!manaGoal(w, h) && manaStock(w, h) < manaGoal(w, h) * 0.6 && c.gold + earn + c.bankGold >= 45 * 4;
+        !!manaGoal(w, h) && manaStock(w, h) < manaGoal(w, h) * 0.5 && c.gold + earn + c.bankGold >= 45 * 4;
       const potions = (wantPotions || wantMana) && sellsPotions(w, shop);
       const upgrades = !!up && up.shopId === shop.id;
       if (sells || potions || upgrades)
@@ -127,7 +133,7 @@ export function planTown(w: World, h: HeroEntity, only?: TownStep[], then: HeroM
       steps.splice(at < 0 ? steps.length : at, 0, ...bankStops);
     }
     // não volta à vila só por causa de upgrade nos próximos minutos
-    h.brain.nextUpgradeTripAt = w.now + 8 * 60000;
+    h.brain.nextUpgradeTripAt = w.now + 15 * 60000;
     // ferido e sem poções: a bênção (grátis, no templo) vem primeiro
     // (a bênção só cura vida e a ida ao sacerdote custa tempo de caça: só vale com a vida bem baixa)
     if (hpPct(h) < 0.65 || (heal && hpPct(h) < 0.8)) steps.unshift({ kind: 'heal' });
@@ -164,7 +170,7 @@ export function town(w: World, h: HeroEntity): void {
         return;
       }
     }
-    b.nextTownAt = w.now + (manaGoal(w, h) ? 3 : 5) * 60000;
+    b.nextTownAt = w.now + (manaGoal(w, h) ? 5 : 7) * 60000;
     b.prepare = false;
     dropJunk(w, h);
     w.ui.shop = null;
@@ -274,6 +280,8 @@ export function shopping(w: World, h: HeroEntity, step: Extract<TownStep, { kind
       return !!need && !shop.sells.some((o) => o.itemId === need.itemId);
     })();
   if (step.buyPotions && !weaponElsewhere) {
+    const plan = supplyPlan(w, h);
+    const healMinCost = potionCost(w, c.level, 'heal', plan.heal.min - plan.heal.have);
     // mana primeiro para os magos (é o dano deles); os demais gastam menos nisso
     const manaOffers = potionOffers(w, shop, 'mana', h);
     const manaOffer = pickPotionOffer(w, manaOffers, h.stats.maxMana * 0.5);
@@ -281,12 +289,14 @@ export function shopping(w: World, h: HeroEntity, step: Extract<TownStep, { kind
       const per = w.data.items[manaOffer.itemId]?.use?.mana ?? 60;
       // recomeçando sem equipamento (perdeu tudo numa morte): a armadura vem antes de um estoque grande de mana
       const regearing = Object.values(c.equipment).filter(Boolean).length < 4;
-      const share = isRanged(h.character.vocation) && h.character.vocation !== 'paladin' && !regearing ? 0.7 : 0.25;
+      const mage = isRanged(c.vocation) && c.vocation !== 'paladin' && !regearing;
+      // o mínimo de vida primeiro; do que sobra, a mana leva a parte dela
+      const forMana = Math.max(c.gold * (mage ? 0.4 : 0.1), (c.gold - healMinCost) * (mage ? 0.75 : 0.35));
       // o que falta em poções do tamanho dele (as pequenas que sobraram serão vendidas)
       const qty = Math.min(
         Math.ceil((manaGoal(w, h) - goodStock(w, h, 'mana', per)) / per),
-        Math.floor((c.gold * share) / manaOffer.price),
-        40,
+        Math.floor(forMana / manaOffer.price),
+        MAX_BUY,
       );
       if (qty > 0 && buyItem(w, manaOffer.itemId, qty)) heroSay(w, h, 'buy', {}, 5 * 60000);
     }
@@ -296,10 +306,9 @@ export function shopping(w: World, h: HeroEntity, step: Extract<TownStep, { kind
     const great = pickPotionOffer(w, healOffers, h.stats.maxHealth * 0.7);
     if (basic) {
       let missing = healGoal(h, w.now) - potionHeal(w, h);
-      // sobra pouco para um upgrade já planejado; o estoque de cura vem primeiro
-      const reserve = bestUpgrade(w, h, c.gold + c.bankGold - keepGold(w, h) - 40)
-        ? Math.min(c.gold * 0.25, 200)
-        : 10;
+      // guarda algo para o upgrade planejado, mas só com o estoque mínimo já pago
+      const room = c.gold + c.bankGold - keepGold(w, h) - 40 - healMinCost;
+      const reserve = c.gold > healMinCost && bestUpgrade(w, h, room) ? Math.min((c.gold - healMinCost) * 0.4, c.gold * 0.25) : 10;
       let budget = Math.min(
         c.gold - reserve,
         Math.max(Math.min(3, Math.floor(c.gold / basic.price)) * basic.price, c.gold * 0.85),
@@ -323,7 +332,7 @@ export function shopping(w: World, h: HeroEntity, step: Extract<TownStep, { kind
       const qty = Math.min(
         Math.ceil(missing / (w.data.items[basic.itemId]?.use?.heal ?? 70)),
         Math.floor(budget / basic.price),
-        40,
+        MAX_BUY,
       );
       if (qty > 0 && buyItem(w, basic.itemId, qty)) bought = true;
       if (bought) heroSay(w, h, 'buy', {}, 5 * 60000);
@@ -333,7 +342,7 @@ export function shopping(w: World, h: HeroEntity, step: Extract<TownStep, { kind
   if (step.upgrades) {
     for (let i = 0; i < 3; i++) {
       // sem arma: compra a melhor que o bolso paga, sem reservar nada para poções
-      const reserve = unarmed(h) ? 0 : potionHeal(w, h) < healGoal(h, w.now) * 0.5 ? potionPrice(w) * 8 : 0;
+      const reserve = unarmed(h) ? 0 : supplyPlan(w, h).minCost;
       const goal = goalOffer(w, h, c.gold - 30 - reserve);
       const up =
         (unarmed(h) && bestUpgrade(w, h, c.gold - 5, 'mainHand')) || nextUpgrade(w, h, c.gold - 30 - reserve);

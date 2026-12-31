@@ -4,7 +4,7 @@ import { spellManaCost } from '../../../domain/rules/spells';
 import { chebyshev } from '../../../domain/value-objects/position';
 import { currentTarget, setTarget } from '../../combat/combat';
 import { monstersOn } from '../../entities/monsterQuery';
-import type { HeroEntity, PlayerEntity } from '../../entities/types';
+import type { HeroEntity, MonsterEntity, PlayerEntity } from '../../entities/types';
 import { LOOT_RANGE } from '../../interaction/interaction';
 import { keepAwayStep } from '../../movement/keepAway';
 import { isMoving } from '../../movement/movement';
@@ -31,7 +31,7 @@ import {
   pickPotion,
   potionsOf,
 } from './supplies';
-import { tryCast } from './survival';
+import { isLethal, tryCast } from './survival';
 import { heroSay } from './voice';
 import { regroup, runFrom } from './war';
 
@@ -105,6 +105,34 @@ function shookThemOff(w: World, h: HeroEntity): boolean {
   }
   b.clearSince = 0;
   return true;
+}
+
+/** Quanto tempo ele insiste em se livrar das criaturas por ali mesmo antes de desistir e correr para a cidade. */
+const FIELD_RETREAT_MS = 25000;
+
+/**
+ * Com vida e poções, a fuga é só um recuo: ele se afasta uns passos, bebe e volta a lutar, sem atravessar o mapa até a
+ * cidade. A cidade é o refúgio de quem está sem poções, fugindo de gente ou que não consegue se livrar delas.
+ */
+function fieldRetreat(w: World, h: HeroEntity): boolean {
+  const b = h.brain;
+  const why = b.retreatWhy ?? '';
+  return (
+    !b.dryRun &&
+    !b.fleeFrom &&
+    !/^(guerra|jogador|recuperar|seco)/.test(why) &&
+    w.now - b.stepStartedAt < FIELD_RETREAT_MS &&
+    b.fieldRetreats.length <= 3 &&
+    potionsOf(w, h) > LOW_POTIONS + 2
+  );
+}
+
+/** O bolo se espalhou na corrida: as poucas que ainda estão perto dão uma luta folgada. Vira e luta. */
+function canTurnAndFight(w: World, h: HeroEntity, chasers: readonly MonsterEntity[]): boolean {
+  if (w.now - h.brain.stepStartedAt < 1500 || hpPct(h) < 0.65) return false;
+  const close = chasers.filter((m) => chebyshev(m, h) <= Math.max(5, m.def.attack.range + 1));
+  if (!close.length || close.some((m) => isLethal(h, m))) return false;
+  return fightMargin(w, h, close) >= SAFE_MARGIN;
 }
 
 /**
@@ -206,6 +234,21 @@ export function retreat(w: World, h: HeroEntity): void {
     return setMode(w, h, 'decide');
   }
   if (shookThemOff(w, h)) return setMode(w, h, 'decide');
+  const chasers = monstersOn(w, h.id).filter((m) => chebyshev(m, h) <= 9);
+  const field = fieldRetreat(w, h);
+  if (field) {
+    if (canTurnAndFight(w, h, chasers)) {
+      h.brain.standUntil = w.now + 6000;
+      return setMode(w, h, 'decide');
+    }
+    // bebe correndo, para voltar inteiro
+    if (hpPct(h) < 0.7) {
+      const idx = pickPotion(w, h);
+      if (idx >= 0) drinkHealth(w, h, idx);
+    }
+    // ninguém por perto: para e respira ali mesmo
+    if (!chasers.length) return;
+  }
   // corre (Corrida) para a área protegida mais próxima (porta de uma construção), desviando das criaturas. Sem mana
   // para a Corrida, bebe uma poção de mana antes: as criaturas contornam obstáculos e alcançam quem foge a pé
   const haste = w.data.spells.haste;
@@ -229,8 +272,7 @@ export function retreat(w: World, h: HeroEntity): void {
   const b = h.brain;
   // perseguido de perto: trechos curtos para longe do bolo (ver heroEscape). A rota longa até o abrigo ficava cara e,
   // nas caças distantes, nem existia dentro do limite da busca — ele "não achava rota" e morria parado lutando
-  const chasers = monstersOn(w, h.id).filter((m) => chebyshev(m, h) <= 9);
-  const pressed = chasers.some((m) => chebyshev(m, h) <= Math.max(3, m.def.attack.range));
+  const pressed = field || chasers.some((m) => chebyshev(m, h) <= Math.max(3, m.def.attack.range));
   if (pressed) {
     const stale = !h.path?.length || w.now - (b.escapeAt ?? -Infinity) > 700;
     if (!stale) return;

@@ -108,6 +108,10 @@ export interface HeroBrainState {
   lurePostUntil: number;
   /** Até quando a fuga está suspensa porque ele travou e precisa lutar para sobreviver. */
   fightBackUntil: number;
+  /** Recuou, espalhou o bolo e virou para lutar: até este instante não desiste só porque há muitas atrás dele. */
+  standUntil: number;
+  /** Instantes dos últimos recuos: muitos seguidos no mesmo aperto = corre de vez para a cidade. */
+  fieldRetreats: number[];
   /** Até quando está abrindo caminho (cercado, matando a criatura mais fraca do cerco para sair). */
   breakoutUntil: number;
   /** Quando abriu caminho pela última vez (cercado e querendo sair). */
@@ -275,6 +279,8 @@ export function newHeroBrain(): HeroBrainState {
     nextLureAt: 0,
     lurePostUntil: 0,
     fightBackUntil: 0,
+    standUntil: 0,
+    fieldRetreats: [],
     breakoutUntil: 0,
     breakoutAt: 0,
     bold: 0,

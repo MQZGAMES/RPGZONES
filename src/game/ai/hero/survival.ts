@@ -314,10 +314,13 @@ export function survive(w: World, h: HeroEntity): void {
   // (já cercado — 2+ encostadas — e com vida e poções, correr só entrega as costas: as criaturas contornam e alcançam)
   const pinned =
     attackers.filter((m) => chebyshev(m, h) <= 1).length >= 2 && pct > 0.6 && potionsOf(w, h) >= 4;
+  // (com a vida alta, só o bolo sem chance o faz sair; e quem acabou de virar para lutar não desiste no passo seguinte)
+  const steady = pct > 0.75 && potionsOf(w, h) >= 6 && (w.now < h.brain.standUntil || a.margin > 0.6);
   const train =
     !!a &&
     !kiting &&
     !pinned &&
+    !steady &&
     a.mons.filter((m) => m.targetId === h.id).length >= 3 &&
     a.margin < fleeMargin + 0.35 - h.brain.bold * 0.1;
   // poções no fim: foge cedo, enquanto ainda dá tempo (sem dinheiro para repor ele só caça o que é folgado, ver needMargin)
@@ -415,6 +418,8 @@ export function survive(w: World, h: HeroEntity): void {
       if (h.brain.quarry)
         h.brain.avoid[h.brain.quarry] = Math.max(h.brain.avoid[h.brain.quarry] ?? 0, w.now + 6 * 60000);
     }
+    h.brain.fieldRetreats = h.brain.fieldRetreats.filter((at) => w.now - at < 45000);
+    h.brain.fieldRetreats.push(w.now);
     setMode(w, h, 'retreat');
   }
 }

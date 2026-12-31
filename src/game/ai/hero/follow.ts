@@ -85,8 +85,10 @@ export function follow(w: World, h: HeroEntity): void {
     }
   }
   // o líder foi à cidade: aproveita para vender o loot, guardar e comprar poções e itens (cada um resolve a própria vida)
-  if (inTown(w, leader) && !isPzLocked(w, h.id) && (needsTown(w, h) || townErrands(w, h)))
+  if (inTown(w, leader) && !isPzLocked(w, h.id) && (needsTown(w, h) || townErrands(w, h))) {
+    b.townWhy = 'com o líder';
     return planTown(w, h, undefined, 'follow');
+  }
   // líder parado há muito tempo (fora da vila): segue a vida, mas avisa (líder herói tem vida própria)
   if (leader.x !== b.leaderLastPos.x || leader.y !== b.leaderLastPos.y) {
     b.leaderLastPos = { x: leader.x, y: leader.y };

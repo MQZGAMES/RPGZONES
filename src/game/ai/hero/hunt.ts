@@ -19,7 +19,7 @@ import {
   monstersNear,
   RISKY_MARGIN,
 } from '../heroThreat';
-import { needsTown } from './decide';
+import { needsTown, tripPaysOff } from './decide';
 import { keepDistance, kiteTick, kiteTrain, soloKiter } from './kiting';
 import { chaseLoot, collectLootWhileFighting, engagedByMonsters, nearestLoot } from './loot';
 import { goTo } from './moves';
@@ -61,7 +61,12 @@ export function startHunt(w: World, h: HeroEntity, quarry = chooseQuarry(w, h)):
 export function hunt(w: World, h: HeroEntity, training: boolean, assisting = false): void {
   const b = h.brain;
   if (!training && b.mode === 'hunt' && leadPartyTown(w, h)) return;
-  if (!training && b.mode === 'hunt' && (needsTown(w, h) || (b.modeUntil && w.now > b.modeUntil))) {
+  const over = !training && b.mode === 'hunt' && !!b.modeUntil && w.now > b.modeUntil;
+  const needs = !training && b.mode === 'hunt' && needsTown(w, h);
+  // cansou desta caça, mas ainda tem poção e espaço na mochila: troca de presa sem passar na cidade
+  if (over && !needs && !engagedByMonsters(w, h) && !tripPaysOff(w, h)) return startHunt(w, h);
+  if (needs || over) {
+    if (!needs) b.townWhy = 'fim da caça';
     if (!partyOf(w, h.id)) heroSay(w, h, 'town', {}, 4 * 60000); // (em grupo o aviso leva o motivo, ver announceTrip)
     return planTown(w, h);
   }
@@ -70,6 +75,7 @@ export function hunt(w: World, h: HeroEntity, training: boolean, assisting = fal
     // poções no fim e dinheiro para repor: avisa, corre à vila vender o loot, compra e volta (não fica lá até morrer)
     if (lowOnPotions(w, h)) {
       b.nextSupplyAt = w.now + 90000;
+      b.townWhy = 'poções no fim';
       if (!partyOf(w, h.id)) heroSay(w, h, 'lowPotions', { potions: potionsOf(w, h) }, 0);
       keepHaste(w, h);
       if (engagedByMonsters(w, h) && !isPz(w.map, h.x, h.y)) return setMode(w, h, 'retreat');
@@ -205,6 +211,7 @@ export function hunt(w: World, h: HeroEntity, training: boolean, assisting = fal
       const idx = pickPotion(w, h);
       if (idx >= 0) useInventoryItem(w, idx);
     } else if (hpPct(h) < 0.55 && !isPzLocked(w, h.id)) {
+      b.townWhy = 'ferido';
       return planTown(w, h, undefined, 'decide', true);
     }
     return;

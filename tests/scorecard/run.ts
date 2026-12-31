@@ -3,6 +3,7 @@
 //   node scripts/scorecard.mjs --levels 1,45 --seeds 11,23 --minutes 30 --save name     (runs in parallel, see the script)
 // SC_LEVEL=1 is a brand new character; from level 8 on they start with the best normal gear of the level.
 // `print` is a fingerprint of the final state: same seed + same behaviour = same value (used to prove a refactor is neutral).
+import { partyOf } from '../../src/game/social/social';
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { GAME_DATA } from '../../src/data';
@@ -45,7 +46,7 @@ function normalGear(voc: VocationId, level: number): Partial<Record<EquipSlot, s
     const c = createCharacter(GAME_DATA, { id: def.slotId, name: def.name, vocation: def.vocation, now: 0, position: w.map.playerStart });
     if (level > 1) {
       c.level = level;
-      c.bankGold = 40 * level;
+      c.bankGold = Number(process.env.SC_GOLD || 40) * level;
       for (const [slot, id] of Object.entries(normalGear(def.vocation, level)) as [EquipSlot, string][])
         c.equipment[slot] = { itemId: id, count: 1 };
     }
@@ -60,7 +61,7 @@ function normalGear(voc: VocationId, level: number): Partial<Record<EquipSlot, s
   const st = heroes.map((h) => {
     const s = {
       name: h.character.name, vocation: h.character.vocation, start: h.character.level, townMs: 0, modeMs: {} as Record<string, number>,
-      why: {} as Record<string, number>, trips: 0, leftPots: [] as number[], leftMana: [] as number[], stayMs: [] as number[], inSince: 0,
+      why: {} as Record<string, number>, trips: 0, leftPots: [] as number[], leftMana: [] as number[], lives: [] as number[], manas: [] as number[], stayMs: [] as number[], inSince: 0,
       potionGold: 0, xp0: h.character.experience, gold0: h.character.gold + h.character.bankGold, inTown: true, mode: '',
       dryMs: 0, gear: 0, quarry: {} as Record<string, number>,
     };
@@ -72,6 +73,22 @@ function normalGear(voc: VocationId, level: number): Partial<Record<EquipSlot, s
   });
   const gearOf = (h: HeroEntity) => Object.values(h.character.equipment).reduce((a, it) => a + (it ? itemScore(w.data.items[it.itemId]!) : 0), 0);
   heroes.forEach((h, i) => (st[i]!.gear = gearOf(h)));
+  // warm-up: the first trip to town of everybody (they all start there) does not count
+  const warm = Number(process.env.SC_WARM || 0);
+  if (warm) {
+    for (let k = 0; k < warm * 120; k++) advance(sim, 500, 50);
+    heroes.forEach((h, i) => {
+      const s = st[i]!;
+      s.xp0 = h.character.experience;
+      s.gold0 = h.character.gold + h.character.bankGold;
+      s.gear = gearOf(h);
+      s.potionGold = 0;
+      s.inTown = w.map.city[h.y * w.map.width + h.x] === 1;
+      s.inSince = w.now;
+      s.mode = h.brain.mode;
+    });
+  }
+  const log = process.env.SC_LOG ? heroes.map(() => [] as string[]) : null;
   const t0 = performance.now();
   let kills = 0;
   sim.events.on('entityDied', (e) => void (e.kind === 'monster' && kills++));
@@ -98,7 +115,11 @@ function normalGear(voc: VocationId, level: number): Partial<Record<EquipSlot, s
         s.leftPots.push(pots);
         s.leftMana.push(usablePotionCount(w.data, h.character, 'mana'));
         s.stayMs.push(w.now - s.inSince);
+        const pool = (k: 'heal' | 'mana') => h.character.inventory.reduce((a, it) => a + (it ? (w.data.items[it.itemId]?.use?.[k] ?? 0) * it.count : 0), 0);
+        s.lives.push(pool('heal') / h.stats.maxHealth);
+        s.manas.push(pool('mana') / Math.max(1, h.stats.maxMana));
       }
+      if (log && (mode !== s.mode || city !== s.inTown)) log[i]!.push(`${Math.round((w.now - warm * 60000) / 1000)}s ${mode}${city ? '@city' : ''}${mode === 'town' && s.mode !== 'town' ? ` [${h.brain.townWhy}]` : mode === 'retreat' && s.mode !== 'retreat' ? ` [${h.brain.retreatWhy}, ${Math.round((h.character.health / h.stats.maxHealth) * 100)}% hp, ${pots} pots]` : ''}`);
       s.inTown = city;
       s.mode = mode;
     });
@@ -114,7 +135,7 @@ function normalGear(voc: VocationId, level: number): Partial<Record<EquipSlot, s
       xph: Math.round((c.experience - s.xp0) / hours),
       deaths: c.stats.deaths,
       townPct: Math.round((s.townMs / (minutes * 60000)) * 1000) / 10,
-      trips: s.trips, stay: avg(s.stayMs.map((x) => x / 1000)), leftPots: avg(s.leftPots), leftMana: avg(s.leftMana),
+      trips: s.trips, stay: avg(s.stayMs.map((x) => x / 1000)), leftPots: avg(s.leftPots), leftMana: avg(s.leftMana), lives: avg(s.lives), manas: avg(s.manas),
       dryPct: Math.round((s.dryMs / (minutes * 60000)) * 1000) / 10,
       potionGoldH: Math.round(s.potionGold / hours),
       goldH: Math.round((c.gold + c.bankGold - s.gold0) / hours),
@@ -129,6 +150,7 @@ function normalGear(voc: VocationId, level: number): Partial<Record<EquipSlot, s
     .digest('hex')
     .slice(0, 16);
   const out = { level, seed, minutes, print, kills, cpuMs: Math.round(cpu), cpuPerSimMin: Math.round(cpu / minutes), rows };
+  if (log) heroes.forEach((h, i) => console.log(`${st[i]!.name} ${st[i]!.vocation} group:${partyOf(w, h.id)?.leaderId ?? '-'}\n  ${log[i]!.join(' | ')}`));
   if (process.env.SC_OUT) writeFileSync(process.env.SC_OUT, JSON.stringify(out));
   if (!process.env.SC_OUT) process.stdout.write(JSON.stringify(out, null, 1));
 }

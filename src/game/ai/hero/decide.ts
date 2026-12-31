@@ -32,10 +32,14 @@ import {
   unarmed,
   warStocked,
 } from './supplies';
+import { supplyPlan } from './supplyPlan';
 import { planTown } from './town';
 import { startTraining } from './training';
 import { affinityOf, changeAffinity, heroSay, huntLevels } from './voice';
 import { pickRaidTarget, startRaid, warChooser, warRecovering } from './war';
+
+/** Quanto loot (em múltiplos do que ele costuma juntar) paga uma viagem só para vender. */
+const LOOT_TRIP = 8;
 
 /** Vale a viagem à vila? Só com motivo de verdade (mochila cheia, loot que compensa, poções acabando
  * com ouro para repor de uma vez, upgrade ao alcance) — viagens curtas e frequentes matam a caça. */
@@ -50,15 +54,17 @@ export function townReason(w: World, h: HeroEntity): string | null {
   const t = h.hero.temperament;
   const c = h.character;
   if (freeSlots(c.inventory) < 2) return 'mochila cheia';
-  // acabou de voltar da vila: só a mochila cheia justifica outra viagem (evita o vai e volta)
-  if (w.now < h.brain.nextTownAt) return null;
+  // acabou de voltar da vila: só a mochila cheia ou a falta de poções justifica outra viagem (evita o vai e volta)
+  const price = potionPrice(w);
+  const spendable = c.gold + lootValue(w, h) + c.bankGold;
+  if (w.now < h.brain.nextTownAt)
+    return w.now > h.brain.nextTownAt - 3 * 60000 && potionsOf(w, h) <= 1 && spendable >= price * 12 ? 'poucas poções' : null;
   // perdeu a arma numa morte e já tem ouro (bolsa, banco ou loot) para uma: é a primeira coisa a resolver — antes ele
   // ficava horas caçando desarmado, morrendo de novo e perdendo o ouro junto (sem arma, o mago quase não dá dano)
   if (unarmed(h) && bestUpgrade(w, h, c.gold + c.bankGold + lootValue(w, h) - 5, 'mainHand')) return 'sem arma';
-  if (lootValue(w, h) >= (250 + t.greed * 600 + c.level * 60) * 1.6 * personaOf(t).lootTrip) return 'loot';
+  // (loot sozinho só justifica a viagem quando é muito: o resto espera a próxima ida por poção)
+  if (lootValue(w, h) >= (250 + t.greed * 600 + c.level * 60) * LOOT_TRIP * personaOf(t).lootTrip) return 'loot';
   const potions = potionsOf(w, h);
-  const price = potionPrice(w);
-  const spendable = c.gold + lootValue(w, h) + c.bankGold;
   const minPotions = 1 + Math.round(t.caution * 4) + (atWar(w) ? 3 : 0);
   // guerra: sem estoque para brigar (cura e mana) ele vira presa — repõe antes de sair
   if (atWar(w) && !warStocked(w, h) && spendable >= price * 10) return 'estoque para a guerra';
@@ -70,21 +76,35 @@ export function townReason(w: World, h: HeroEntity): string | null {
   if (
     ROLES[h.character.vocation].manaTrips &&
     manaGoal(w, h) &&
-    manaStock(w, h) < manaGoal(w, h) * 0.3 &&
+    manaStock(w, h) < Math.min(manaGoal(w, h) * 0.3, h.stats.maxMana * 1.2) &&
     spendable >= Math.max(45 * 6, manaRestockCost(w, h) * 0.5)
   )
     return 'mana';
   // estoque de cura abaixo de ~1,5 vidas cheias (ou de ~5 min do consumo real) e dinheiro para um bom reforço
   if (
-    potionHeal(w, h) < Math.max(h.stats.maxHealth * 1.5, healGoal(h, w.now) * 0.3) &&
+    potionHeal(w, h) < Math.max(h.stats.maxHealth * 1.5, healGoal(h, w.now) * 0.2) &&
     spendable >= price * 8
   )
     return 'cura';
   if (w.now < h.brain.nextUpgradeTripAt) return null;
-  const room = c.gold + c.bankGold - keepGold(w, h) - 40;
+  // equipamento é o que sobra depois do estoque mínimo de poções
+  const room = c.gold + c.bankGold - keepGold(w, h) - 40 - supplyPlan(w, h).minCost;
   if (goalOffer(w, h, room)) return 'meta de equipamento';
   const up = nextUpgrade(w, h, room);
   return up ? 'upgrade' : null;
+}
+
+/** Fim de uma caça: passar na cidade agora adianta alguma coisa? (meio estoque gasto, mochila enchendo ou bom loot) */
+export function tripPaysOff(w: World, h: HeroEntity): boolean {
+  const c = h.character;
+  if (isPzLocked(w, h.id)) return false;
+  if (freeSlots(c.inventory) < 5) return true;
+  const loot = lootValue(w, h);
+  const t = h.hero.temperament;
+  if (loot >= (250 + t.greed * 600 + c.level * 60) * 1.6) return true;
+  const plan = supplyPlan(w, h);
+  const low = plan.heal.have < plan.heal.goal * 0.5 || (ROLES[c.vocation].manaTrips && plan.mana.have < plan.mana.goal * 0.45);
+  return !!low && c.gold + c.bankGold + loot >= plan.goalCost * 0.4;
 }
 
 /** Ouro que o herói gosta de manter na bolsa (o resto vai para o banco). */
@@ -140,6 +160,7 @@ export function decide(w: World, h: HeroEntity): void {
   // com você de líder, a ida à vila só vale quando é "ordenada" (senão stayWithHuman a desfaz e ele volta sem poção)
   const loyal = loyalToHuman(w, h);
   const restock = (): void => {
+    b.townWhy = 'se recuperar';
     planTown(w, h, undefined, 'decide', true);
     if (loyal && b.mode === 'town') b.townOrdered = true;
   };

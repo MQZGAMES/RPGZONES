@@ -23,6 +23,7 @@ import { keepGold } from './decide';
 import { equipBagUpgrades, isUsableLater, sellable, upgradeBudget, valueFor, weaponFits } from './gear';
 import { npcByShop } from './moves';
 import { drinkable, healGoal, manaGoal, potionHeal, potionPrice, unarmed } from './supplies';
+import { supplyPlan } from './supplyPlan';
 import { heroSay } from './voice';
 
 /** Cap for surplus potion listings; equipment loot is listed in bulk. */
@@ -114,8 +115,7 @@ function wantsGear(w: World, h: HeroEntity, def: ItemDef | undefined): boolean {
 /** Ouro livre para o mercado: bolsa + banco, menos o que ele guarda e o estoque de poções que ainda falta comprar. */
 function marketMoney(w: World, h: HeroEntity): number {
   const c = h.character;
-  const potions = potionHeal(w, h) < healGoal(h, w.now) * 0.6 ? potionPrice(w) * 10 : 0;
-  return c.gold + c.bankGold - keepGold(w, h) - 40 - potions;
+  return c.gold + c.bankGold - keepGold(w, h) - 40 - supplyPlan(w, h).minCost;
 }
 
 /** Garante, na visita atual à vila, a parada na loja que vende o item (para comprá-lo como upgrade). */

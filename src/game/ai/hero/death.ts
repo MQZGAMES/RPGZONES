@@ -44,6 +44,7 @@ export function deadTick(w: World, h: HeroEntity): void {
   setMode(w, h, 'decide');
   // em grupo: nunca volta sem poção — compra vida e mana antes (se tiver dinheiro), seja qual for a ordem
   if (partyOf(w, h.id) && canResupply(w, h) && !isPzLocked(w, h.id)) {
+    b.townWhy = 'morreu';
     planTown(w, h, undefined, 'decide', true);
     if ((b.mode as HeroMode) === 'town') {
       b.townOrdered = true;

@@ -32,6 +32,9 @@ export function wellStocked(w: World, h: HeroEntity): boolean {
   return potionHeal(w, h) >= Math.max(h.stats.maxHealth * 3, healGoal(h, w.now) * 0.5);
 }
 
+/** Minutos de caça que o estoque cheio deve aguentar: quanto maior, menos viagens à cidade. */
+const HUNT_MIN = 20;
+
 /** Poções de vida que restam quando ele decide ir repor o estoque (antes de ficar seco no meio das criaturas). */
 export const LOW_POTIONS = 2;
 
@@ -92,7 +95,7 @@ export function manaStock(w: World, h: HeroEntity): number {
 
 /**
  * Estoque de mana que a vocação quer ter na mochila (0 = não compra): o básico da vocação ou, se ele gasta mais, o
- * consumo real (mana bebida nos últimos 12 min × 14 min de caça, com 15% de folga), até 5 manas cheias.
+ * consumo real (mana bebida nos últimos 12 min × HUNT_MIN de caça, com 15% de folga), até 8 manas cheias.
  */
 export function manaGoal(w: World, h: HeroEntity): number {
   const mul = ROLES[h.character.vocation].manaStock;
@@ -100,7 +103,7 @@ export function manaGoal(w: World, h: HeroEntity): number {
   const base = Math.max(mul >= 2 ? 180 : 0, Math.round(h.stats.maxMana * mul));
   if (mul < 2) return base;
   const recent = h.brain.manaLog.filter((d) => w.now - d.at < 12 * 60000).reduce((s, d) => s + d.mana, 0);
-  return Math.round(groupStock(h, w.now) * Math.min(Math.max(base, h.stats.maxMana * 5), Math.max(base, (recent / 12) * 14 * 1.15)));
+  return Math.round(groupStock(h, w.now) * Math.min(Math.max(base, h.stats.maxMana * 8), Math.max(base, (recent / 12) * HUNT_MIN * 1.15)));
 }
 
 /** Bebe a poção de mana e anota quanto recuperou (o consumo real define o estoque de mana). */
@@ -120,11 +123,11 @@ export const healGoalFor = (h: HeroEntity, now: number): number => healGoal(h, n
 
 export function healGoal(h: HeroEntity, now = 0): number {
   const b = h.brain;
-  // consumo real: cura bebida por minuto nos últimos 12 min × 14 min de caça (a caça pesada pede ainda mais)
+  // consumo real: cura bebida por minuto nos últimos 12 min × HUNT_MIN de caça (a caça pesada pede ainda mais)
   const recent = b.drinkLog.filter((d) => now - d.at < 12 * 60000).reduce((s, d) => s + d.heal, 0);
   const heavy = b.heavyUntil > now && h.stats.maxHealth >= 400; // nos primeiros níveis o ouro é curto: sem exagero
   // (com 15% de folga sobre o consumo: acabar a poção no meio da caça custa a vida)
-  const burn = h.stats.maxHealth >= 400 ? (recent / 12) * 14 * (heavy ? 1.4 : 1) * 1.15 : 0;
+  const burn = h.stats.maxHealth >= 400 ? (recent / 12) * HUNT_MIN * (heavy ? 1.4 : 1) * 1.15 : 0;
   // estilo da sessão: quem quer upar rápido leva mais poção (gasta mais para não parar)
   const stock = sessionTuning(b.session?.style).potionStock * groupStock(h, now);
   return Math.min(h.stats.maxHealth * 30, Math.max(600, h.stats.maxHealth * (heavy ? 7 : 5), burn) * stock);
