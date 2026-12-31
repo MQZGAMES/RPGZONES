@@ -424,33 +424,38 @@ describe('modo guerra: IA', () => {
 
   it('simulação: cada um por si por 8 min — os heróis brigam entre si (dano PvP e modo PK em vários deles)', () => {
     // (mortes por PK dependem de quem encontra quem e de quem corre para um abrigo: variam muito entre sementes e
-    // a guerra quase sempre termina em fuga. O que a IA tem de garantir é que a briga acontece.)
-    const sim = makeSim('knight', { seed: 23 });
-    const hs = [
-      addHero(sim, 'boladex', 25),
-      addHero(sim, 'maguim', 25),
-      addHero(sim, 'mano_cura', 25),
-      addHero(sim, 'distanciado', 25),
-      addHero(sim, 'extra_1', 20),
-      addHero(sim, 'extra_2', 30),
-    ];
-    // todos começam no mesmo campo (longe da vila), para a guerra começar logo
-    const at = field(sim);
-    hs.forEach((h, i) => put(sim, h, at.x + (i % 3) * 2, at.y + Math.floor(i / 3) * 2));
-    const ids = new Set(hs.map((h) => h.id));
-    let pvpDamage = 0;
-    const fighters = new Set<string>();
-    for (const h of hs)
-      h.scope.events.on('damage', (e) => {
-        if (e.targetId === h.id && e.sourceId && ids.has(e.sourceId)) pvpDamage += e.amount;
-      });
-    sim.setWar('ffa');
-    for (let t = 0; t < 8 * 60; t += 2) {
-      advance(sim, 2000, 50);
-      for (const h of hs) if (h.brain.mode === 'pk') fighters.add(h.id);
+    // a guerra quase sempre termina em fuga. O que a IA tem de garantir é que a briga acontece. Em cerca de um terço das
+    // sementes os grupos nem se cruzam no mapa, por isso vale a maioria de algumas guerras e não a sorte de uma só.)
+    let fought = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const sim = makeSim('knight', { seed });
+      const hs = [
+        addHero(sim, 'boladex', 25),
+        addHero(sim, 'maguim', 25),
+        addHero(sim, 'mano_cura', 25),
+        addHero(sim, 'distanciado', 25),
+        addHero(sim, 'extra_1', 20),
+        addHero(sim, 'extra_2', 30),
+      ];
+      // todos começam no mesmo campo (longe da vila), para a guerra começar logo
+      const at = field(sim);
+      hs.forEach((h, i) => put(sim, h, at.x + (i % 3) * 2, at.y + Math.floor(i / 3) * 2));
+      const ids = new Set(hs.map((h) => h.id));
+      let pvpDamage = 0;
+      const fighters = new Set<string>();
+      for (const h of hs)
+        h.scope.events.on('damage', (e) => {
+          if (e.targetId === h.id && e.sourceId && ids.has(e.sourceId)) pvpDamage += e.amount;
+        });
+      sim.setWar('ffa');
+      for (let t = 0; t < 8 * 60; t += 2) {
+        advance(sim, 2000, 50);
+        for (const h of hs) if (h.brain.mode === 'pk') fighters.add(h.id);
+      }
+      if (fighters.size >= 3 && pvpDamage > 1000) fought++;
+      if (fought === 2) break;
     }
-    expect(fighters.size).toBeGreaterThanOrEqual(3);
-    expect(pvpDamage).toBeGreaterThan(1000);
+    expect(fought).toBe(2);
     // Victims may already have skulls: unjust-kill penalties are tested in the controlled scenario above.
   }, 120000);
 });

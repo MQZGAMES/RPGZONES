@@ -10,6 +10,31 @@ node scripts/scorecard.mjs --levels 1,20,45,80 --seeds 11,23 --minutes 12 --warm
 24 heroes live on their own for 12 minutes after a 3 minute warm-up. `xph` = XP per hour, `trips` = trips to town per hour,
 `townPct` = share of the time spent in town, `lives` / `manas` = full bars carried in potions when they leave town.
 
+## v0.3.4 (2026-12-31): mages brew for the hunt, not against it
+
+The owner's observation: sorcerers and druids spent mana creating potions and then drank mana potions to recover it. Creating
+costs 1.7 to 2.4 times the mana the potion gives back, so that was a pure loss. The old rule brewed down to 50% mana whenever
+the stock was "lacking", and drinking raised the stock goal, which made it lacking again. The rule now (`training.ts`):
+
+- Following the group with no fight for 8 s, outside the protected area: one potion every time the natural mana pays for it,
+  always keeping 60%. It no longer waits for a full bar.
+- Hunting: only with 95% mana or more, and only when the hunt is 2 minutes old and asked for no mana potion. Keeps 70%.
+- In town or on the way to the hunt: keeps the mana for the first fight. After a mana potion: nothing for 2 minutes.
+- Exception: a druid almost out of health potions and out of money still brews.
+
+Solo hunt, level 30, 40 min, seeds 11 23 37 41 53 67 (`tests/tools/mage-potions.test.ts`), v0.3.3 → v0.3.4, average per run:
+
+| | Mana spent brewing | Recovered by drinking within 90 s | XP | Gold | Kills | Deaths |
+|---|---|---|---|---|---|---|
+| Sorcerer | 16,842 → 0 | 16,493 → 0 | 31,924 → 40,298 | 14,484 → 23,486 | 376 → 388 | 0 → 0 |
+| Druid | 2,753 → 0 | 2,593 → 0 | 34,295 → 38,154 | 17,463 → 23,872 | 338 → 332 | 0 → 0 |
+
+Resting with the group for 10 min: 14 (sorcerer) and 12 (druid) potions, no mana potion drunk. In the temple only one: mana does
+not come back in a protected area.
+
+Skulls: damage between party mates never counts for a kill, even if a creature lands the last hit or the party splits right
+after, and an old revenge no longer paints a mate yellow (`social.ts`).
+
 ## v0.3.2 (2026-12-31): the order to attack a character works
 
 "Atacar meu alvo" against a character took the hero's whole step without running the fight routine: basic attacks only, no
@@ -33,7 +58,7 @@ What changed:
 2. **Parties respect it** (`group.ts`). A party grows only if every member accepts one more. Who changes their mind says goodbye and
    leaves. A good friend can still talk a loner into a pair. An invitation from the human is always accepted, as before.
 3. **Mana is not burnt for nothing** (`training.ts`). The old "idle training" rule is gone: it made everybody cast a light heal or haste
-   just to spend mana. Mages with 95% mana or more, waiting or in town, conjure potions instead (keeping 50% in town, 70% outside).
+   just to spend mana. Mages with 95% mana or more, waiting or in town, conjure potions instead (keeping 50% in town, 70% outside; replaced in v0.3.4).
    Knights and paladins just keep their mana. Haste behind the leader only when there is ground to cover.
 4. **Trading** (`tradeService.ts`, rule `trading`). With the trade window open they stand still; if attacked, they fight.
 5. **Skulls**. A hero with any skull attacked for no reason may fight back and kill without an unjustified kill.

@@ -164,8 +164,10 @@ export function town(w: World, h: HeroEntity): void {
   if (b.town.length && w.now - b.townStartedAt > 45000 + trip) b.town.length = 0;
   const step = b.town[0];
   if (!step) {
-    // área protegida não recupera mana: quem vive dela bebe poção de mana antes de sair para caçar
-    if (manaGoal(w, h) && h.character.mana < h.stats.maxMana * 0.7 && w.now - b.stepStartedAt < 20000) {
+    // área protegida não recupera mana: quem vive dela bebe poção de mana antes de sair para caçar (se acabou de criar
+    // poção com a mana que sobrava, não: ela volta sozinha no caminho)
+    const brewed = w.now - (b.brewedAt ?? -Infinity) < 3 * 60000 && h.character.mana >= h.stats.maxMana * 0.5;
+    if (!brewed && manaGoal(w, h) && h.character.mana < h.stats.maxMana * 0.7 && w.now - b.stepStartedAt < 20000) {
       const idx = pickManaPotion(w, h);
       if (idx >= 0) {
         drinkMana(w, h, idx);
