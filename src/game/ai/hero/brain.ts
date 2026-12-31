@@ -9,6 +9,7 @@ import type { HeroEntity } from '../../entities/types';
 import { isMoving } from '../../movement/movement';
 import type { World } from '../../simulation/World';
 import { actorById, attackedRecently, atWar, partyOf } from '../../social/social';
+import { standForTrade, waitsForTrade } from '../../social/tradeService';
 import { watchDanger } from './danger';
 import { deadTick } from './death';
 import { decide } from './decide';
@@ -27,7 +28,7 @@ import { redCautious } from './supplies';
 import { supportParty } from './support';
 import { breakOut, fightBack, survive } from './survival';
 import { town } from './town';
-import { conjurePotions, idleTraining, train } from './training';
+import { conjurePotions, train } from './training';
 import { heroSay } from './voice';
 import { raid, thinkWar, warChooser, warPkCheck } from './war';
 
@@ -76,6 +77,8 @@ export const RULES: readonly Rule[] = [
   // a cura do grupo vem antes de qualquer outra decisão (até do "jeito de gente": o curandeiro não some no AFK com o
   // time apanhando)
   { id: 'support-party', when: (w, h) => !!partyOf(w, h.id), run: supportParty },
+  // com a janela de troca aberta com ele, espera parado (apanhando, luta)
+  { id: 'trading', ends: true, when: waitsForTrade, run: standForTrade },
   // ---- 2. gente: resposta "digitando", AFK, fim de sessão (sair e voltar depois)
   { id: 'human-routine', ends: true, run: humanRoutine },
   { id: 'call-for-help', run: callForHelp },
@@ -114,7 +117,6 @@ export const RULES: readonly Rule[] = [
   // ---- 7. rotina
   { id: 'follow-human', run: followIfAsked },
   { id: 'conjure-potions', run: conjurePotions },
-  { id: 'idle-training', run: idleTraining },
   { id: 'whims', run: whims },
   { id: 'greet', run: greetNearby },
 ];

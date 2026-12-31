@@ -4,11 +4,13 @@
 // também iniciam o ataque básico.
 import { HOTBAR_SETS } from '../../domain/rules/hotbar';
 import type { HotbarSlotView } from '../../integration/game-ui-bridge/snapshot';
+import type { GridSize } from '../../integration/game-ui-bridge/prefs';
 import { usePrefs, useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
 import { ItemIcon } from '../common/primitives';
 import { HOLD_MS, useHoldRepeat } from '../common/useHoldRepeat';
 import { SpellButton } from './SpellButton';
 import { ThumbArc } from './ThumbArc';
+import { GRID_PAD, GRID_SPECS, gridWidth, slotLook } from './gridGeometry';
 
 /** Um atalho: magia, item/poção (com quantidade e recarga) ou vazio (toque abre a configuração). */
 export function HotbarSlot({ slot, size, keyHint }: { slot: HotbarSlotView; size: number; keyHint?: string }) {
@@ -38,6 +40,7 @@ export function HotbarSlot({ slot, size, keyHint }: { slot: HotbarSlotView; size
       </button>
     );
   }
+  const look = slotLook(size);
   const cdPct = slot.cooldownRemaining > 0 ? Math.min(1, slot.cooldownRemaining / Math.max(slot.cooldownMs, 500)) : 0;
   return (
     <button
@@ -45,11 +48,11 @@ export function HotbarSlot({ slot, size, keyHint }: { slot: HotbarSlotView; size
       aria-label={`${slot.name} (${slot.count})`}
       title={slot.name}
       {...handlers}
-      className={`frame-slot relative flex items-center justify-center !border-[6px] active:translate-y-px ${slot.count === 0 ? 'opacity-55' : ''}`}
+      className={`frame-slot relative flex items-center justify-center ${look.border} active:translate-y-px ${slot.count === 0 ? 'opacity-55' : ''}`}
       style={{ width: size, height: size }}
       data-testid={slot.kind === 'potion' ? `potion-${slot.itemId}` : `slot-${slot.index}`}
     >
-      <ItemIcon icon={slot.icon ?? 'ui_bag'} size={size - 16} className={slot.count === 0 ? 'grayscale' : ''} />
+      <ItemIcon icon={slot.icon ?? 'ui_bag'} size={look.icon} className={slot.count === 0 ? 'grayscale' : ''} />
       {cdPct > 0 && <div className="pointer-events-none absolute inset-0" style={{ background: `conic-gradient(rgba(10,6,16,0.7) ${cdPct * 360}deg, transparent 0)` }} />}
       <span className="text-outline absolute -bottom-[6px] right-[-3px] text-[10px] leading-none">{slot.count}</span>
       {keyHint && <span className="text-outline absolute -left-[4px] -top-[6px] text-[10px] leading-none text-gold-light">{keyHint}</span>}
@@ -86,10 +89,6 @@ function InteractButton({ size = 56 }: { size?: number }) {
  * Célula de cada atalho: [linha, coluna] (1–3).
  */
 export const TOUCH_CELLS: readonly (readonly [number, number])[] = Array.from({ length: 9 }, (_, i) => [Math.floor(i / 3) + 1, (i % 3) + 1] as const);
-export const TOUCH_SLOT = 46;
-export const TOUCH_GAP = 5;
-/** Largura do teclado de atalhos no toque (para o registro de mensagens não passar por baixo dele). */
-export const TOUCH_GRID_W = TOUCH_SLOT * 3 + TOUCH_GAP * 2 + 8;
 
 /**
  * Seleção de personagem (jogador ou herói): cada toque marca o próximo por perto e, depois do último, desmarca.
@@ -154,34 +153,37 @@ export function HotbarSetButton({ width, height }: { width: number; height: numb
 
 /** Atalhos no toque: a grade 3x3 ou o arco do polegar (escolha do jogador em Menu > Controles). */
 export function TouchActions() {
-  const { hotbarLayout } = usePrefs();
+  const { hotbarLayout, gridSize } = usePrefs();
+  const size = hotbarLayout === 'arc' ? 'large' : gridSize;
+  const { set, header } = GRID_SPECS[size];
   return (
     <div className="safe-bottom pointer-events-none absolute bottom-0 right-0 z-20 pb-1 pr-[max(6px,env(safe-area-inset-right))]">
       <div className="pointer-events-none flex flex-col items-end gap-1" data-testid="touch-actions">
         <InteractButton />
         {/* seleção de jogador/herói logo acima dos atalhos */}
         <div className="flex items-center gap-[4px] px-[4px]">
-          <HotbarSetButton width={34} height={30} />
-          <SelectActorButton width={TOUCH_GRID_W - 8 - 34 - 4} height={30} />
+          <HotbarSetButton width={set} height={header} />
+          <SelectActorButton width={gridWidth(size) - GRID_PAD * 2 - set - 4} height={header} />
         </div>
-        {hotbarLayout === 'arc' ? <ThumbArc /> : <TouchGrid />}
+        {hotbarLayout === 'arc' ? <ThumbArc /> : <TouchGrid size={gridSize} />}
       </div>
     </div>
   );
 }
 
-function TouchGrid() {
+function TouchGrid({ size }: { size: GridSize }) {
   const hotbar = useSnap((s) => s.hotbar);
-  const cols = `${TOUCH_SLOT}px ${TOUCH_SLOT}px ${TOUCH_SLOT}px`;
+  const { slot: side, gap } = GRID_SPECS[size];
+  const cols = `repeat(3, ${side}px)`;
   return (
     <div
-      className="pointer-events-auto grid items-center justify-items-center p-[4px]"
-      style={{ gridTemplateColumns: cols, gridTemplateRows: cols, gap: TOUCH_GAP }}
+      className="pointer-events-auto grid items-center justify-items-center"
+      style={{ gridTemplateColumns: cols, gridTemplateRows: cols, gap, padding: GRID_PAD }}
       data-testid="touch-grid"
     >
       {hotbar.map((slot) => (
         <div key={slot.index} style={{ gridRow: TOUCH_CELLS[slot.index]![0], gridColumn: TOUCH_CELLS[slot.index]![1] }}>
-          <HotbarSlot slot={slot} size={TOUCH_SLOT} keyHint={String(slot.index + 1)} />
+          <HotbarSlot slot={slot} size={side} keyHint={String(slot.index + 1)} />
         </div>
       ))}
     </div>

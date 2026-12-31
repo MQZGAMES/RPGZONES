@@ -19,6 +19,7 @@ import type { HeroEntity, NpcEntity, PlayerEntity } from '../entities/types';
 import {
   canEnter,
   isMoving,
+  occupant,
   pathTo,
   placeOccupant,
   removeOccupant,
@@ -61,6 +62,8 @@ import {
 } from '../inventory/inventoryService';
 import { buyItem, sellItem, sellAllItems } from '../economy/shopService';
 import { evolveGear } from '../economy/forgeService';
+import type { TradeLine } from '../../domain/rules/trade';
+import { openTrade, trade, updateTradeDistance } from '../social/tradeService';
 import type { GearRef, SacrificeRef } from '../../domain/rules/evolve';
 import { refreshStats } from '../progression/progression';
 import { nearestReachable, planWalk } from '../movement/walk';
@@ -425,6 +428,7 @@ export class GameSimulation {
     this.updateActorTimers();
     updatePendingInteraction(w);
     updateUiDistance(w);
+    updateTradeDistance(w);
     updateRegion(w);
   }
 
@@ -516,6 +520,13 @@ export class GameSimulation {
         const goal = p.pathGoal;
         p.path = goal ? pathTo(w, p, goal, false, { maxNodes: 120000 }) : null;
         if (!p.path) p.pathGoal = null;
+        return;
+      }
+      // herói a um passo do destino e uma criatura parada bem em cima dele: já chegou. (Antes ele esperava a casa vagar
+      // com o caminho pendente e passava minutos no mesmo lugar, "caçando" com vida e mana cheias.)
+      if (p !== w.human && p.path.length === 1 && w.monsters.has(occupant(w, next.x, next.y) ?? '')) {
+        p.path = null;
+        p.pathGoal = null;
         return;
       }
       // bloqueado (ex.: monstro ou outro personagem no caminho). Com muita gente no mundo, replanejar a rota inteira a
@@ -916,6 +927,18 @@ export class GameSimulation {
   }
   respawn(): void {
     respawnPlayer(this.world);
+  }
+
+  // ------------------------------------------------------------------ troca com outro personagem
+  openTrade(id: string): boolean {
+    return openTrade(this.world, id);
+  }
+  closeTrade(): void {
+    this.world.ui.trade = null;
+  }
+  /** Entrega `give` (da sua mochila) e recebe `take` (da mochila dele, só de quem é do grupo). */
+  trade(give: readonly TradeLine[], take: readonly TradeLine[]): boolean {
+    return trade(this.world, give, take);
   }
 
   // ------------------------------------------------------------------ grupo, PK e modo de ataque

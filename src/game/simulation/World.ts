@@ -20,6 +20,8 @@ export interface UiState {
   market?: { npcId: string } | null;
   /** Forja aberta junto ao ferreiro (evolução de equipamentos). */
   forge?: { npcId: string } | null;
+  /** Janela de troca aberta com outro personagem. */
+  trade?: { withId: string; openedAt: number } | null;
   lootId: string | null;
   regionId: string | null;
   buildingId: string | null;

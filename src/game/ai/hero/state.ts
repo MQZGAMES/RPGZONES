@@ -160,8 +160,6 @@ export interface HeroBrainState {
     | { kind: 'attack'; targetId: string; until: number }
     | { kind: 'hold'; x: number; y: number; until: number }
     | null;
-  /** Treino de nível mágico no tempo ocioso (mana cheia sem nada para fazer). */
-  nextIdleTrainAt: number;
   /** Modo guerra: quem ele foi caçar, onde o viu por último, quando pode sair para outra caçada e o próximo olhar em volta. */
   raidTargetId?: string | null;
   raidIntel?: { x: number; y: number; at: number } | null;
@@ -312,7 +310,6 @@ export function newHeroBrain(): HeroBrainState {
     nextDangerAt: 0,
     nextHelpCallAt: 0,
     order: null,
-    nextIdleTrainAt: 0,
     human: newHumanState(),
   };
 }

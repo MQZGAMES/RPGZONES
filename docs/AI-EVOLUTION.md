@@ -10,6 +10,40 @@ node scripts/scorecard.mjs --levels 1,20,45,80 --seeds 11,23 --minutes 12 --warm
 24 heroes live on their own for 12 minutes after a 3 minute warm-up. `xph` = XP per hour, `trips` = trips to town per hour,
 `townPct` = share of the time spent in town, `lives` / `manas` = full bars carried in potions when they leave town.
 
+## v0.3.0 (2026-12-31): most players hunt alone
+
+The owner's observation: most players like to hunt alone, a few in pairs, fewer in trios, and rarely in fours. Before, almost
+everybody ended up in a party of three.
+
+| Share of the time | Alone | Pair | Trio | Four |
+|---|---|---|---|---|
+| v0.2.1 → v0.3.0 | 12.5% → 64.5% | 26.2% → 25.0% | 40.5% → 8.4% | 20.8% → 2.1% |
+
+What changed:
+
+1. **Company of the day** (`heroSession.ts`). Each login draws how many people the hero wants around, nudged by temperament. It is drawn
+   again during the game, never in the middle of a party with the human. War mode ignores it: there everybody wants a full party.
+2. **Parties respect it** (`group.ts`). A party grows only if every member accepts one more. Who changes their mind says goodbye and
+   leaves. A good friend can still talk a loner into a pair. An invitation from the human is always accepted, as before.
+3. **Mana is not burnt for nothing** (`training.ts`). The old "idle training" rule is gone: it made everybody cast a light heal or haste
+   just to spend mana. Mages with 95% mana or more, waiting or in town, conjure potions instead (keeping 50% in town, 70% outside).
+   Knights and paladins just keep their mana. Haste behind the leader only when there is ground to cover.
+4. **Trading** (`tradeService.ts`, rule `trading`). With the trade window open they stand still; if attacked, they fight.
+5. **Skulls**. A hero with any skull attacked for no reason may fight back and kill without an unjustified kill.
+6. **No more waiting beside an occupied tile** (`GameSimulation.ts`). When a quiet creature sat on the last tile of the route, the hero
+   waited there for minutes "hunting" with full health and mana. One step away now counts as arrived. The bug was in v0.2.1 too.
+
+| Level | XP per hour | Trips per hour | Time in town | Deaths per hour and hero |
+|---|---|---|---|---|
+| 1 | 6,752 → 4,810 | 11.4 → 9.3 | 11.9% → 11.0% | 0 → 0 |
+| 20 | 38,479 → 30,008 | 7.2 → 8.4 | 7.2% → 9.0% | 0 → 0.10 |
+| 45 | 78,475 → 72,235 | 8.5 → 6.2 | 11.9% → 7.4% | 0.31 → 0 |
+| 80 | 247,931 → 214,662 | 12.0 → 10.5 | 13.2% → 11.8% | 0 → 0 |
+
+XP per hour goes down because fewer heroes share the party bonus and the prey of a group: it is the price of hunting alone, not a
+slower hero. The mana rule alone moved it by -3% to +11%, within the noise of 8 runs.
+Processor time, both versions in the same conditions: 3,375 → 3,368 ms per simulated minute.
+
 ## v0.2.1 (2026-12-31): a crowd takes turns to talk
 
 On entering the world the heroes stand in the same temple and all of them talked at once, often with the same line: the

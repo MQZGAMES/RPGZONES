@@ -1,14 +1,18 @@
-// Bestiário: quem são as criaturas, do que têm medo, o que largam e onde vivem.
-// No celular é uma tela por vez (lista → criatura); no desktop e no celular deitado, lista e criatura lado a lado.
+// Bestiário em três abas: criaturas (fraquezas, o que largam, onde vivem), itens (onde conseguir e como melhorar) e
+// materiais (quem larga e para que servem). No celular é uma tela por vez (lista → página, com "voltar"); no desktop e
+// no celular deitado, lista e página lado a lado. Tocar num item de uma página abre a página dele.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GAME_DATA } from '../../data';
-import { SHEETS } from '../../assets';
 import type { MonsterDef } from '../../domain/entities/definitions';
 import { bestiary, elementTable } from '../../domain/rules/bestiary';
 import { QUALITY_DROP } from '../../domain/rules/loot';
 import { ELEMENT_COLOR, ELEMENT_LABEL } from '../../domain/value-objects/element';
 import { useLocal, useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
-import { ItemIcon, Panel, PixelButton, SpriteFrame, TapButton } from '../common/primitives';
+import type { BestiaryRef } from '../../integration/game-ui-bridge/store';
+import { ItemIcon, Panel, PixelButton, TapButton } from '../common/primitives';
+import { chanceText, Chip, fold, Portrait, type OpenPage } from './bestiaryUi';
+import { GearList, MaterialList } from './ItemLists';
+import { ItemPage } from './ItemPage';
 
 const ALL = bestiary(GAME_DATA);
 const MAX_LEVEL_MONSTER = Math.max(...ALL.map((m) => m.level ?? 1));
@@ -21,24 +25,12 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'boss', label: 'Chefes' },
 ];
 
-const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** Criaturas perto do nível de quem joga (acima do topo do mundo, as mais fortes). */
 const nearLevel = (m: MonsterDef, level: number) => {
   const l = Math.min(level, MAX_LEVEL_MONSTER);
   const reach = Math.max(5, l * 0.2);
   return Math.abs((m.level ?? 1) - l) <= reach;
 };
-
-/** Desenho da criatura encaixado num quadrado, seja qual for o tamanho da folha. */
-function Portrait({ monster, box, walk = false }: { monster: MonsterDef; box: number; walk?: boolean }) {
-  const info = SHEETS.find((s) => s.key === monster.sprite);
-  const fit = info ? Math.min(box / info.frameWidth, box / info.frameHeight) : 1;
-  return (
-    <span className="flex shrink-0 items-center justify-center overflow-hidden" style={{ width: box, height: box }}>
-      <SpriteFrame sheet={monster.sprite} scale={fit} walk={walk} />
-    </span>
-  );
-}
 
 /** Bônus ou perda de dano por elemento, só o que foge do normal. */
 function Weakness({ monster, short = false }: { monster: MonsterDef; short?: boolean }) {
@@ -71,14 +63,7 @@ function Weakness({ monster, short = false }: { monster: MonsterDef; short?: boo
   );
 }
 
-/** Chance em linguagem de jogador: "35%" ou "1 em 400". */
-export function chanceText(p: number): string {
-  if (p >= 0.995) return 'sempre';
-  if (p >= 0.01) return `${Math.round(p * 100)}%`;
-  return `1 em ${Math.round(1 / p).toLocaleString('pt-BR')}`;
-}
-
-function Loot({ monster }: { monster: MonsterDef }) {
+function Loot({ monster, open }: { monster: MonsterDef; open: OpenPage }) {
   const [all, setAll] = useState(false);
   const loot = useMemo(
     () =>
@@ -93,7 +78,7 @@ function Loot({ monster }: { monster: MonsterDef }) {
   const g = monster.gold;
   return (
     <div data-testid="bestiary-loot">
-      <div className="mb-1 text-[13px] text-gold-light">O que larga</div>
+      <div className="mb-1 text-[13px] text-gold-light">O que larga <span className="text-[11px] text-muted">(toque para ver o item)</span></div>
       <div className="grid grid-cols-1 gap-[3px] sm:grid-cols-2">
         {g.max > 0 && (
           <div className="frame-slot flex items-center gap-2 !border-[4px] px-1 text-[12px]">
@@ -105,7 +90,12 @@ function Loot({ monster }: { monster: MonsterDef }) {
           </div>
         )}
         {shown.map((l) => (
-          <div key={l.itemId} className="frame-slot flex items-center gap-2 !border-[4px] px-1 text-[12px]">
+          <TapButton
+            key={l.itemId}
+            onTap={() => open({ kind: 'item', id: l.itemId })}
+            className="frame-slot flex min-h-[38px] items-center gap-2 !border-[4px] px-1 text-left text-[12px]"
+            data-testid={`bestiary-drop-${l.itemId}`}
+          >
             <ItemIcon icon={l.def.icon} size={22} />
             <span className="min-w-0 flex-1 truncate">
               {l.def.name}
@@ -114,7 +104,8 @@ function Loot({ monster }: { monster: MonsterDef }) {
               {l.def.slot && <span className="text-muted"> · nv {l.def.minLevel ?? 1}</span>}
             </span>
             <span className="text-muted">{chanceText(l.chance)}</span>
-          </div>
+            <span className="text-mana-light">›</span>
+          </TapButton>
         ))}
       </div>
       {loot.length > shown.length && (
@@ -158,7 +149,7 @@ function Places({ monster, onGo }: { monster: MonsterDef; onGo: () => void }) {
   );
 }
 
-function Creature({ monster, kills, onGo }: { monster: MonsterDef; kills: number; onGo: () => void }) {
+function Creature({ monster, kills, open, onGo }: { monster: MonsterDef; kills: number; open: OpenPage; onGo: () => void }) {
   const level = useSnap((s) => s.player.level);
   const lv = monster.level ?? 1;
   const gap = lv - level;
@@ -202,21 +193,16 @@ function Creature({ monster, kills, onGo }: { monster: MonsterDef; kills: number
       </div>
       <Weakness monster={monster} />
       <Places monster={monster} onGo={onGo} />
-      <Loot key={monster.id} monster={monster} />
+      <Loot key={monster.id} monster={monster} open={open} />
     </div>
   );
 }
 
-export function BestiaryPanel({ onClose }: { onClose: () => void }) {
-  const session = useSession();
-  const asked = useLocal((s) => s.bestiaryId);
+function CreatureList({ selected, open }: { selected: string | null; open: OpenPage }) {
   const level = useSnap((s) => s.player.level);
   const kills = useSnap((s) => s.player.killsBySpecies);
-  const [selId, setSelId] = useState<string | null>(asked);
   const [filter, setFilter] = useState<Filter>('level');
   const [query, setQuery] = useState('');
-  useEffect(() => setSelId(asked), [asked]);
-  const sel = selId ? (GAME_DATA.monsters[selId] ?? null) : null;
   const q = fold(query.trim());
   const list = ALL.filter((m) =>
     q
@@ -224,11 +210,104 @@ export function BestiaryPanel({ onClose }: { onClose: () => void }) {
       : filter === 'all' || (filter === 'level' ? nearLevel(m, level) : filter === 'boss' ? !!m.elite : !!kills[m.id]),
   );
   const seen = ALL.filter((m) => kills[m.id]).length;
-  // a criatura aberta começa do topo
+  return (
+    <>
+      <input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Criatura ou item que ela larga"
+        aria-label="Buscar criatura ou item"
+        autoComplete="off"
+        className="frame-slot shrink-0 !border-[5px] bg-transparent px-2 py-1 text-[16px] text-parchment outline-none placeholder:text-muted"
+        data-testid="bestiary-search"
+      />
+      {!q && (
+        <div className="flex shrink-0 gap-1 overflow-x-auto">
+          {FILTERS.map((f) => (
+            <Chip key={f.id} on={filter === f.id} onTap={() => setFilter(f.id)} testId={`bestiary-filter-${f.id}`}>
+              {f.label}
+            </Chip>
+          ))}
+          <span className="ml-auto self-center whitespace-nowrap text-[11px] text-muted">
+            {seen}/{ALL.length}<span className="max-lg:hidden"> vencidas</span>
+          </span>
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain pr-1" data-testid="bestiary-list">
+        {list.map((m) => (
+          <TapButton
+            key={m.id}
+            onTap={() => open({ kind: 'creature', id: m.id })}
+            aria-pressed={selected === m.id}
+            className={`frame-slot flex shrink-0 items-center gap-2 !border-[6px] px-1 text-left ${selected === m.id ? 'outline-2 outline-gold-light' : ''}`}
+            data-testid={`bestiary-${m.id}`}
+          >
+            <Portrait monster={m} box={40} />
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate text-[13px]">
+                {m.name}
+                {m.elite && <span className="ml-1 text-[10px] text-hp-light">CHEFE</span>}
+              </span>
+              <span className="block text-[11px]">
+                <span className="text-muted">nv {m.level ?? 1} · </span>
+                <Weakness monster={m} short />
+              </span>
+            </span>
+            {kills[m.id] ? <span className="text-[11px] text-muted">×{kills[m.id]}</span> : null}
+          </TapButton>
+        ))}
+        {!list.length && (
+          <p className="frame-tooltip text-[12px] text-muted">
+            {filter === 'hunted' && !q ? 'Você ainda não venceu nenhuma criatura desde que o bestiário existe.' : 'Nada encontrado.'}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+type Tab = 'creatures' | 'gear' | 'materials';
+const TABS: { id: Tab; label: string; hint: string }[] = [
+  { id: 'creatures', label: 'Criaturas', hint: 'Escolha uma criatura para ver fraquezas, o que ela larga e onde vive.' },
+  { id: 'gear', label: 'Itens', hint: 'Escolha um item para ver onde conseguir e como melhorar.' },
+  { id: 'materials', label: 'Materiais', hint: 'Escolha um material para ver quem larga e para que serve.' },
+];
+const tabOf = (ref: BestiaryRef): Tab =>
+  ref.kind === 'creature' ? 'creatures' : GAME_DATA.items[ref.id]?.type === 'loot' ? 'materials' : 'gear';
+const exists = (ref: BestiaryRef | null): ref is BestiaryRef =>
+  !!ref && !!(ref.kind === 'creature' ? GAME_DATA.monsters[ref.id] : GAME_DATA.items[ref.id]);
+
+export function BestiaryPanel({ onClose }: { onClose: () => void }) {
+  const session = useSession();
+  const asked = useLocal((s) => s.bestiaryRef);
+  const kills = useSnap((s) => s.player.killsBySpecies);
+  // páginas abertas, da primeira à atual: "voltar" desfaz um passo (criatura → item → outra criatura...)
+  const [trail, setTrail] = useState<BestiaryRef[]>(exists(asked) ? [asked] : []);
+  const [tab, setTab] = useState<Tab>(exists(asked) ? tabOf(asked) : 'creatures');
+  useEffect(() => {
+    if (!exists(asked)) return;
+    setTrail([asked]);
+    setTab(tabOf(asked));
+  }, [asked]);
+  const page = trail[trail.length - 1] ?? null;
+  const selected = page && tabOf(page) === tab ? page.id : null;
+  // tocar na lista começa um caminho novo; tocar dentro de uma página aprofunda o atual
+  const fromList: OpenPage = (ref) => setTrail([ref]);
+  const deeper: OpenPage = (ref) => {
+    setTrail((t) => [...t, ref]);
+    setTab(tabOf(ref));
+  };
+  const back = () => {
+    const prev = trail[trail.length - 2];
+    setTrail(trail.slice(0, -1));
+    if (prev) setTab(tabOf(prev));
+  };
+  // a página aberta começa do topo
   const scroller = useRef<HTMLDivElement>(null);
+  const pageKey = page ? `${page.kind}:${page.id}` : '';
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 }); // (sem devolver: no Chrome novo o scrollTo retorna uma promessa)
-  }, [selId]);
+  }, [pageKey]);
   const goAway = () => {
     session.closeForge();
     onClose();
@@ -236,80 +315,53 @@ export function BestiaryPanel({ onClose }: { onClose: () => void }) {
   return (
     <Panel title="Bestiário" onClose={onClose} icon="item_bear_claw" wide scroll={false} fill>
       <div className="flex min-h-0 flex-1 gap-2" data-testid="bestiary-panel">
-        <div className={`min-h-0 min-w-0 flex-1 flex-col gap-2 ${sel ? 'hidden max-lg:landscape:flex lg:flex' : 'flex'}`}>
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Criatura ou item que ela larga"
-            aria-label="Buscar criatura ou item"
-            autoComplete="off"
-            className="frame-slot shrink-0 !border-[5px] bg-transparent px-2 py-1 text-[16px] text-parchment outline-none placeholder:text-muted"
-            data-testid="bestiary-search"
-          />
-          {!q && (
-            <div className="flex shrink-0 gap-1 overflow-x-auto">
-              {FILTERS.map((f) => (
-                <TapButton
-                  key={f.id}
-                  onTap={() => setFilter(f.id)}
-                  aria-pressed={filter === f.id}
-                  className={`min-h-[36px] shrink-0 rounded-sm border-2 px-2 text-[12px] ${filter === f.id ? 'border-gold bg-[#3a2a12] text-gold-light' : 'border-[#4a3a2a] text-muted'}`}
-                  data-testid={`bestiary-filter-${f.id}`}
-                >
-                  {f.label}
-                </TapButton>
-              ))}
-              <span className="ml-auto self-center whitespace-nowrap text-[11px] text-muted">
-                {seen}/{ALL.length}<span className="max-lg:landscape:hidden"> vencidas</span>
-              </span>
-            </div>
-          )}
-          <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain pr-1" data-testid="bestiary-list">
-            {list.map((m) => (
+        <div className={`min-h-0 min-w-0 flex-1 flex-col gap-2 ${page ? 'hidden max-lg:landscape:flex lg:flex' : 'flex'}`}>
+          <div className="grid shrink-0 grid-cols-3 gap-1" role="tablist" aria-label="Bestiário">
+            {TABS.map((t) => (
               <TapButton
-                key={m.id}
-                onTap={() => setSelId(m.id)}
-                aria-pressed={selId === m.id}
-                className={`frame-slot flex shrink-0 items-center gap-2 !border-[6px] px-1 text-left ${selId === m.id ? 'outline-2 outline-gold-light' : ''}`}
-                data-testid={`bestiary-${m.id}`}
+                key={t.id}
+                role="tab"
+                aria-selected={tab === t.id}
+                onTap={() => {
+                  setTab(t.id);
+                  setTrail([]);
+                }}
+                className={`frame-slot min-h-[42px] !border-[5px] text-[13px] max-lg:landscape:min-h-[36px] ${tab === t.id ? 'text-gold-light outline-2 outline-gold' : 'text-muted'}`}
+                data-testid={`bestiary-tab-${t.id}`}
               >
-                <Portrait monster={m} box={40} />
-                <span className="min-w-0 flex-1 leading-tight">
-                  <span className="block truncate text-[13px]">
-                    {m.name}
-                    {m.elite && <span className="ml-1 text-[10px] text-hp-light">CHEFE</span>}
-                  </span>
-                  <span className="block text-[11px]">
-                    <span className="text-muted">nv {m.level ?? 1} · </span>
-                    <Weakness monster={m} short />
-                  </span>
-                </span>
-                {kills[m.id] ? <span className="text-[11px] text-muted">×{kills[m.id]}</span> : null}
+                {t.label}
               </TapButton>
             ))}
-            {!list.length && (
-              <p className="frame-tooltip text-[12px] text-muted">
-                {filter === 'hunted' && !q ? 'Você ainda não venceu nenhuma criatura desde que o bestiário existe.' : 'Nada encontrado.'}
-              </p>
-            )}
           </div>
+          {tab === 'creatures' && <CreatureList selected={selected} open={fromList} />}
+          {tab === 'gear' && <GearList selected={selected} open={fromList} />}
+          {tab === 'materials' && <MaterialList selected={selected} open={fromList} />}
         </div>
-        {sel ? (
+        {page ? (
           <div className="flex min-h-0 min-w-0 flex-[1.3] flex-col gap-2">
             <PixelButton
-              className="shrink-0 self-start !border-[6px] px-2 text-[12px] lg:hidden max-lg:landscape:hidden"
-              onClick={() => setSelId(null)}
+              className={`min-h-[40px] shrink-0 self-start !border-[6px] px-2 text-[12px] ${trail.length > 1 ? '' : 'lg:hidden max-lg:landscape:hidden'}`}
+              onClick={back}
               data-testid="bestiary-back"
             >
-              ‹ Todas as criaturas
+              {trail.length > 1 ? '‹ Voltar' : `‹ ${TABS.find((t) => t.id === tab)!.label}`}
             </PixelButton>
             <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
-              <Creature monster={sel} kills={kills[sel.id] ?? 0} onGo={goAway} />
+              {page.kind === 'creature' ? (
+                <Creature monster={GAME_DATA.monsters[page.id]!} kills={kills[page.id] ?? 0} open={deeper} onGo={goAway} />
+              ) : (
+                <ItemPage
+                  itemId={page.id}
+                  open={deeper}
+                  swap={(id) => setTrail((t) => [...t.slice(0, -1), { kind: 'item', id }])}
+                  onGo={goAway}
+                />
+              )}
             </div>
           </div>
         ) : (
           <p className="frame-tooltip hidden flex-[1.3] self-start text-[12px] text-muted max-lg:landscape:block lg:block">
-            Escolha uma criatura para ver fraquezas, o que ela larga e onde vive.
+            {TABS.find((t) => t.id === tab)!.hint}
           </p>
         )}
       </div>

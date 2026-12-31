@@ -90,13 +90,33 @@ describe('PK: caveiras e PZ lock', () => {
     expect(pzLockMs(w, human.id)).toBe(PZ_LOCK_KILL_MS);
   });
 
-  it('atacar uma caveira vermelha é justo (sem caveira, só PZ lock)', () => {
-    const b = world();
-    b.w.social.skulls.set(b.h.id, { kind: 'red', until: b.w.now + RED_SKULL_MS });
-    registerAggression(b.w, b.human.id, b.h.id);
-    expect(skullOf(b.w, b.human.id)).toBeNull();
-    expect(isPzLocked(b.w, b.human.id)).toBe(true);
-  });
+  for (const kind of ['white', 'yellow', 'red'] as const) {
+    it(`caveira ${kind} atacada sem motivo: o atacante fica amarelo e ela pode matá-lo sem morte injusta`, () => {
+      // vale para o jogador e para os heróis: os dois lados são testados
+      for (const humanIsVictim of [true, false]) {
+        const { sim, w, h, human } = world();
+        const [victim, attacker] = humanIsVictim ? [human, h] : [h, human];
+        w.social.skulls.set(victim.id, { kind, until: w.now + RED_SKULL_MS });
+        registerAggression(w, attacker.id, victim.id);
+        expect(skullOf(w, attacker.id)?.kind).toBe('yellow');
+        expect(isPzLocked(w, attacker.id)).toBe(true);
+        kill(sim, victim, attacker);
+        expect(attacker.dead).toBe(true);
+        expect(w.social.unjust.get(victim.id) ?? []).toHaveLength(0);
+        expect(skullOf(w, victim.id)?.kind).toBe(kind); // não piora a caveira de quem se defendeu
+      }
+    });
+
+    it(`caveira ${kind} que atacou primeiro: quem revida não fica amarelo, e matá-lo segue injusto`, () => {
+      const { sim, w, h, human } = world();
+      w.social.skulls.set(human.id, { kind, until: w.now + RED_SKULL_MS });
+      registerAggression(w, human.id, h.id);
+      registerAggression(w, h.id, human.id);
+      expect(skullOf(w, h.id)).toBeNull();
+      kill(sim, human, h);
+      expect(w.social.unjust.get(human.id) ?? []).toHaveLength(1);
+    });
+  }
 
   it('o PZ lock impede entrar em áreas protegidas (lojas, templo) e a caveira some junto com ele', () => {
     const { sim, w, human } = world();

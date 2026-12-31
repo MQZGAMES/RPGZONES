@@ -11,6 +11,8 @@ describe('preferências', () => {
   });
   it('registro estragado cai no padrão, campo a campo', () => {
     expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
+    expect(parsePrefs({ gridSize: 'enorme' }).gridSize).toBe('large');
+    expect(parsePrefs({ gridSize: 'small' }).gridSize).toBe('small');
     expect(parsePrefs({ zoomBias: 9, battery: 'sim', hotbarLayout: 3, showFps: true })).toEqual({ ...DEFAULT_PREFS, showFps: true });
   });
 });

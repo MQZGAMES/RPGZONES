@@ -54,6 +54,8 @@ const summary = {
   byVocation: summarize(results, (r) => `L${r.level} ${r.vocation}`),
   why: results.flatMap((r) => r.rows).reduce((o, r) => { for (const [k, v] of Object.entries(r.why)) o[k] = (o[k] ?? 0) + v; return o; }, {}),
   modes: results.flatMap((r) => r.rows).reduce((o, r, _, all) => { for (const [k, v] of Object.entries(r.modes)) o[k] = Math.round(((o[k] ?? 0) + v / all.length) * 10) / 10; return o; }, {}),
+  // share of the time alone, in a pair, in a trio and in a group of four
+  party: [0, 1, 2, 3].map((k) => { const rows = results.flatMap((r) => r.rows); return Math.round((rows.reduce((s, r) => s + (r.party?.[k] ?? 0), 0) / rows.length) * 10) / 10; }),
 };
 const save = arg('save');
 if (save) writeFileSync(`${dir}/${save}.json`, JSON.stringify({ levels, seeds, minutes, summary, results }));
@@ -66,4 +68,5 @@ const table = (rows, base) => {
 table(summary.byLevel, other?.byLevel);
 table(summary.byVocation, other?.byVocation);
 console.log('town reasons', JSON.stringify(summary.why), '\nmodes %', JSON.stringify(summary.modes), other ? `\n(before ${JSON.stringify(other.modes)})` : '');
+console.log(`alone/2/3/4 % ${JSON.stringify(summary.party)}${other?.party ? ` (before ${JSON.stringify(other.party)})` : ''}`);
 console.log(`cpu ${summary.cpuPerSimMin} ms per simulated minute${other ? ` (before ${other.cpuPerSimMin})` : ''}\nprint ${summary.print}`);

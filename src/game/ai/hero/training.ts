@@ -45,9 +45,18 @@ export function train(w: World, h: HeroEntity): void {
   hunt(w, h, true);
 }
 
+/** Mana considerada cheia para o tempo ocioso. */
+const FULL_MANA = 0.95;
+
+const inTown = (w: World, h: HeroEntity): boolean => isPz(w.map, h.x, h.y) || !!w.map.city[h.y * w.map.width + h.x];
+/** Tempo ocioso: na vila, ou fora dela sem criatura viva por perto (seguindo o grupo, esperando renascer, no caminho). */
+const atEase = (w: World, h: HeroEntity): boolean =>
+  inTown(w, h) || !monstersWithin(w, h, 8).some((m) => m.alive && chebyshev(m, h) <= 8);
+
 /**
- * Sorcerer e Druid transformam o excesso de mana em poções fortes (custo: 4× o que a poção recupera) quando o estoque
- * está baixo, ninguém está batendo neles e a mana sobra (a mana restante cobre as próximas lutas).
+ * Sorcerer e Druid transformam mana em poções em dois casos: o estoque está baixo e a mana sobra, ou a mana está cheia
+ * no tempo ocioso (cheia ela não regenera, então a poção sai de graça). Nunca com criatura em cima deles, e a mana que
+ * fica cobre a próxima luta. Cavaleiro e Paladino não têm uso para a mana parada: guardam.
  */
 export function conjurePotions(w: World, h: HeroEntity): void {
   const voc = h.character.vocation;
@@ -55,15 +64,17 @@ export function conjurePotions(w: World, h: HeroEntity): void {
   if (h.targetId || engagedByMonsters(w, h) || freeSlots(h.character.inventory) < 3) return;
   const lacking =
     voc === 'sorcerer' ? manaStock(w, h) < manaGoal(w, h) : potionHeal(w, h) < healGoal(h, w.now);
-  if (!lacking) return;
-  // a maior poção que ele já pode beber e criar sem deixar a mana abaixo da metade
+  if (!lacking && (h.character.mana < h.stats.maxMana * FULL_MANA || !atEase(w, h))) return;
+  // com o estoque em dia e fora da vila, só o que passa de 70%: a próxima criatura pode estar logo ali
+  const reserve = lacking || inTown(w, h) ? 0.5 : 0.7;
+  // a maior poção que ele já pode beber e criar sem passar da reserva
   const options = w.data.vocations[voc].spells
     .map((id) => w.data.spells[id]!)
     .filter(
       (sp) =>
         sp?.effect === 'conjure' &&
         canDrink(w.data.items[sp.conjure!.itemId], h.character.level) &&
-        h.character.mana - spellManaCost(sp, h.character.level) >= h.stats.maxMana * 0.5,
+        h.character.mana - spellManaCost(sp, h.character.level) >= h.stats.maxMana * reserve,
     )
     .sort((a, b) =>
       (w.data.items[b.conjure!.itemId]?.minLevel ?? 1) -
@@ -84,19 +95,4 @@ export function keepHaste(w: World, h: HeroEntity): void {
   if (buff && buff.expiresAt - w.now > 4000) return;
   if (h.character.mana < h.stats.maxMana * 0.15) return;
   tryCast(w, h, 'haste');
-}
-
-/**
- * Tempo ocioso útil: mana cheia, ninguém por perto e nada para fazer (seguindo o grupo parado, esperando a presa
- * renascer): gasta a mana que sobra em magia de cura/Corrida, que treina o nível mágico (a mana volta sozinha).
- */
-export function idleTraining(w: World, h: HeroEntity): void {
-  const b = h.brain;
-  if (w.now < b.nextIdleTrainAt) return;
-  b.nextIdleTrainAt = w.now + 3000;
-  if (b.mode !== 'follow') return; // na caça a mana cheia é para a próxima luta (medido: gastar antes de puxar piorava)
-  if (h.targetId || engagedByMonsters(w, h) || isPz(w.map, h.x, h.y)) return;
-  if (h.character.mana < h.stats.maxMana * 0.95) return;
-  if (monstersWithin(w, h, 8).some((m) => m.alive && m.targetId && chebyshev(m, h) <= 8)) return;
-  if (!tryCast(w, h, 'light_heal')) tryCast(w, h, 'haste');
 }

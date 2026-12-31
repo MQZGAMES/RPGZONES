@@ -379,7 +379,8 @@ export function HelpPanel({ onClose, touch }: { onClose: () => void; touch: bool
       <h3 className="mb-1 text-[13px] text-gold">Toque</h3>
       {line('Andar', 'Arraste no lado esquerdo (joystick) ou toque no chão')}
       {line('Alvo', 'Toque no monstro; as magias de ataque também miram sozinhas')}
-      {line('Atalhos 1–9', 'No canto direito: toque usa, segurar repete. Em grade ou em arco (Menu > Controles)')}
+      {line('Atalhos 1–9', 'No canto direito: toque usa, segurar repete. Em grade (três tamanhos) ou em arco: Menu > Controles')}
+      {line('Personagem', 'Toque no quadro de vida e mana, no canto de cima')}
       {line('Conversar / loot', 'Toque no NPC ou no saco, ou no botão de ação')}
       <h3 className="mb-1 mt-3 text-[13px] text-gold">Teclado e mouse</h3>
       {line('WASD / setas', 'Andar (8 direções)')}

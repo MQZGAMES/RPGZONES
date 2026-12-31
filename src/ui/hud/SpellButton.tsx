@@ -2,6 +2,7 @@ import type { SpellView } from '../../integration/game-ui-bridge/snapshot';
 import { useSession } from '../../integration/game-ui-bridge/hooks';
 import { ItemIcon } from '../common/primitives';
 import { HOLD_MS, useHoldRepeat } from '../common/useHoldRepeat';
+import { slotLook } from './gridGeometry';
 
 /** Botão de magia com varredura de recarga, custo de mana e estado indisponível. */
 export function SpellButton({ spell, size = 48, keyHint, onCast }: { spell: SpellView; size?: number; keyHint?: string; onCast: () => void }) {
@@ -14,6 +15,7 @@ export function SpellButton({ spell, size = 48, keyHint, onCast }: { spell: Spel
     canRepeat: spell.unlocked,
     onRelease: (heldMs) => heldMs >= HOLD_MS && session.cancelQueuedSpell(),
   });
+  const look = slotLook(size);
   const cdPct = spell.cooldownRemaining > 0 ? Math.min(1, spell.cooldownRemaining / Math.max(spell.cooldownMs, 1000)) : 0;
   const locked = !spell.unlocked;
   const noMana = spell.reason === 'Mana insuficiente.';
@@ -23,11 +25,11 @@ export function SpellButton({ spell, size = 48, keyHint, onCast }: { spell: Spel
       {...handlers}
       aria-label={`${spell.name} (${spell.manaCost} de mana)`}
       title={`${spell.name} — ${spell.words}\n${spell.description}\nMana: ${spell.manaCost} · Recarga: ${spell.cooldownMs / 1000}s${spell.reason ? `\n${spell.reason}` : ''}`}
-      className="frame-slot relative flex items-center justify-center !border-[6px] active:translate-y-px"
+      className={`frame-slot relative flex items-center justify-center ${look.border} active:translate-y-px`}
       style={{ width: size, height: size }}
       data-testid={`spell-${spell.id}`}
     >
-      <ItemIcon icon={spell.icon} size={size - 16} className={locked || noMana ? 'opacity-40 grayscale' : ''} />
+      <ItemIcon icon={spell.icon} size={look.icon} className={locked || noMana ? 'opacity-40 grayscale' : ''} />
       {cdPct > 0 && (
         <div
           className="pointer-events-none absolute inset-0"

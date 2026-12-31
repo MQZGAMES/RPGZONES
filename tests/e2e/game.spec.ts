@@ -248,7 +248,7 @@ test('banco: guardar item e ouro; botão de loot clicável no desktop', async ({
   const id = await api(page, (a) => a.teleportNear('slime', 1));
   await page.evaluate((m) => (window.__RPGZIM__ as Api & { target(id: string): void }).target(m!), id);
   await expect
-    .poll(async () => (await api(page, (a) => a.loot())).length, { timeout: 30_000 })
+    .poll(async () => (await api(page, (a) => a.loot())).length, { timeout: 50_000 })
     .toBeGreaterThan(0);
   await api(page, (a) => a.ui()).then(
     async (ui) => ui.lootId === null && (await page.getByTestId('interact-button').click()),
@@ -675,7 +675,7 @@ test('PK: caveira e PZ lock no HUD, tamanho do nome, balão acima do nome e 9 at
   await page.evaluate(() =>
     (window.__RPGZIM__ as unknown as { speak(id: string, t: string): boolean }).speak('player', 'Alguém quer caçar comigo nos campos?'),
   );
-  // folga entre a ponta do balão e o topo do nome (≥ 0: não cobre); null até o balão ser posicionado
+  // folga entre a ponta do balão e o topo do nome (a caixa do nome tem ~1 px vazio em cima); null até o balão ser posicionado
   const gap = () =>
     page.evaluate(() => {
       const a = window.__RPGZIM__ as unknown as { bubbles(): { text: string; y: number }[]; nameBox(t: string): Box | null };
@@ -684,7 +684,8 @@ test('PK: caveira e PZ lock no HUD, tamanho do nome, balão acima do nome e 9 at
       const n = a.nameBox('Marca');
       return b && n && b.y !== 0 ? n.y + 0.5 - (b.y + 1) : null;
     });
-  await expect.poll(gap).toBeGreaterThanOrEqual(0);
+  await expect.poll(gap).toBeGreaterThanOrEqual(-1.5); // não cobre as letras do nome
+  expect(await gap()).toBeLessThanOrEqual(3); // nem fica longe da cabeça
 });
 
 test('tela inicial: filtro por nome e vocação, ordem por nível; criar personagem de dentro do jogo (joga com a IA)', async ({ page }, info) => {

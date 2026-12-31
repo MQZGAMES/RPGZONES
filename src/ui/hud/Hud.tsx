@@ -11,15 +11,17 @@ import { ShopPanel } from '../shops/ShopPanel';
 import { DepotPanel } from '../shops/DepotPanel';
 import { MarketPanel } from '../market/MarketPanel';
 import { ForgePanel } from '../forge/ForgePanel';
+import { TradePanel } from '../trade/TradePanel';
 import { BestiaryPanel } from '../bestiary/BestiaryPanel';
 import { HelpPanel, SettingsPanel } from '../settings/SettingsPanel';
 import { BuffBar, StatusPanel } from './StatusPanel';
 import { ActorMenu, GoingTo, HudButton as MenuButton, InvitePrompt, PartyPanel, PkBadge, QuickToggles } from './Social';
+import { gridWidth } from './gridGeometry';
 import { DesktopActionBar, TouchActions } from './ActionControls';
 import { DeathOverlay, FpsCounter, LevelUpToast, MessageLog, PkToast, RegionBanner } from './Overlays';
 
 export function Hud() {
-  const { showFps, showLog, hotbarLayout } = usePrefs();
+  const { showFps, showLog, hotbarLayout, gridSize } = usePrefs();
   const session = useSession();
   const panel = useLocal((s) => s.panel);
   const touch = useLocal((s) => s.touch);
@@ -35,10 +37,10 @@ export function Hud() {
           <BuffBar />
         </div>
         <div className="flex flex-col items-end gap-1">
-          {/* celular em pé: grade de 3×3 (cheia, perto da borda do polegar); telas largas: uma linha só */}
-          <div className="pointer-events-auto grid grid-cols-3 gap-1 sm:flex" data-testid="hud-menu">
+          {/* celular em pé: fileiras de 4 (o grupo, quando existe, fica sozinho na ponta direita); telas largas: uma linha só.
+              O personagem abre tocando no quadro de vida e mana. */}
+          <div className="pointer-events-auto grid grid-cols-4 gap-1 sm:flex [&>*:nth-child(9)]:col-start-4" data-testid="hud-menu">
             <MenuButton icon="ui_bag" label="Mochila" hotkey="I" onClick={() => session.setPanel('inventory')} testId="btn-inventory" />
-            <MenuButton icon="ui_char" label="Personagem" hotkey="C" onClick={() => session.setPanel('character')} testId="btn-character" />
             <MenuButton icon="ui_book" label="Grimório" hotkey="K" onClick={() => session.setPanel('spells')} testId="btn-spells" />
             <MenuButton icon="ui_gear" label="Menu" hotkey="Esc" onClick={() => session.setPanel('settings')} testId="btn-settings" />
             <MenuButton icon="ui_map" label="Mini mapa" hotkey="M" onClick={() => session.setPanel('minimap')} testId="btn-minimap" />
@@ -58,8 +60,9 @@ export function Hud() {
       {showLog && (
         <div
           className={`absolute left-[max(8px,env(safe-area-inset-left))] ${
-            touch ? `bottom-[calc(8px+env(safe-area-inset-bottom))] ${hotbarLayout === 'arc' ? 'max-w-[calc(100vw-222px)]' : 'max-w-[calc(100vw-176px)]'}` : 'bottom-3 max-w-[min(440px,calc(100vw-580px))]'
+            touch ? 'bottom-[calc(8px+env(safe-area-inset-bottom))]' : 'bottom-3 max-w-[min(440px,calc(100vw-580px))]'
           }`}
+          style={touch ? { maxWidth: `calc(100vw - ${hotbarLayout === 'arc' ? 222 : gridWidth(gridSize) + 22}px)` } : undefined}
         >
           <MessageLog max={touch ? 5 : 7} />
         </div>
@@ -75,6 +78,7 @@ export function Hud() {
       <DepotPanel />
       <MarketPanel />
       <ForgePanel />
+      <TradePanel />
       {panel === 'inventory' && <InventoryPanel onClose={close} />}
       {panel === 'character' && <CharacterPanel onClose={close} />}
       {panel === 'spells' && <SpellBookPanel onClose={close} />}

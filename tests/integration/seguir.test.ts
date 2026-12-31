@@ -239,10 +239,19 @@ describe('velocidade por nível e Corrida do seguidor', () => {
     h.stats = { ...h.stats, maxMana: 500 };
     partyUp(w, h);
     h.brain.nextThinkAt = 0;
-    advance(sim, 3000, 50);
+    // o líder anda de lá para cá na pista: com caminho a fazer, a Corrida fica ativa
+    let dx: 1 | -1 = 1;
+    const patrol = (ms: number) => {
+      for (let t = 0; t < ms; t += 5000) {
+        sim.setMoveDir({ dx, dy: 0 });
+        advance(sim, 5000, 50);
+        dx = dx === 1 ? -1 : 1;
+      }
+    };
+    patrol(5000);
     expect(h.buffs.some((b) => b.kind === 'haste')).toBe(true);
     const first = h.buffs.find((b) => b.kind === 'haste')!.expiresAt;
-    advance(sim, 58000, 100);
+    patrol(60000);
     const now = h.buffs.find((b) => b.kind === 'haste');
     expect(now).toBeDefined(); // renovou antes de acabar
     expect(now!.expiresAt).toBeGreaterThan(first);

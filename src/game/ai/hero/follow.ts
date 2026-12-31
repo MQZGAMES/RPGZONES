@@ -137,7 +137,8 @@ export function follow(w: World, h: HeroEntity): void {
     const mayBait = party.targeting === 'nearest' || (party.targeting === 'lure' && !stationary);
     if (mayBait && !stationary && baitMonsters(w, h, !heroLed)) return;
   }
-  keepHaste(w, h); // seguindo: Corrida sempre ativa (depois de proteger o grupo)
+  // seguindo: Corrida ativa (depois de proteger o grupo), só com caminho a fazer: parado ao lado do líder é mana à toa
+  if (isMoving(leader, w.now) || chebyshev(leader, h) > 3) keepHaste(w, h);
   // PK segue o líder: ataca o personagem que o líder ataca (se o PK do mundo permitir) e solta a vítima quando ele para
   // (na guerra também o inimigo que está batendo num colega: todo mundo nele)
   const leaderFoe = actorById(w, leader.targetId) ?? (atWar(w) ? groupAggressor(w, h) : null);

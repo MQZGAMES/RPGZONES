@@ -115,6 +115,8 @@ function heroParty(opts: Parameters<typeof addHero>[2][], formation: 'follow' | 
   heroes.forEach((h, i) => {
     put(w, h, at.x + i, at.y);
     h.brain.groupUntil = w.now + 3_600_000;
+    // hoje todos querem companhia (senão o tamanho do grupo já seria motivo para sair)
+    h.brain.session = { style: 'social', startedAt: w.now, company: 4, until: Infinity };
   });
   for (const h of rest) {
     invite(w, leader.id, h.id);

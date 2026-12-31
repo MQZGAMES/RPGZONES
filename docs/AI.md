@@ -10,7 +10,7 @@ find its line in the table; to add one, add a line. Nothing else needs to know a
 1. staying alive (`survival.ts`, `retreat.ts`)
 2. the human leader and the orders given to them
 3. breaking out of trouble (cornered, stuck)
-4. group life (`group.ts`, `follow.ts`)
+4. group life (`group.ts`, `follow.ts`; `../heroSession.ts` says how many people they want around today), an open trade window
 5. danger and people: war, self-defence, revenge, PK (`war.ts`, `pvp.ts`, `danger.ts`)
 6. small habits (greetings, whims)
 
@@ -36,6 +36,8 @@ Where to tune:
 - `../heroRoles.ts`: how each vocation fights
 - `../heroThreat.ts`: "do I win this fight?"
 - `decide.ts`: what justifies a trip to town
+- `../heroSession.ts`: style and company (alone, pair, trio, four) of each session
+- `training.ts`: when a mage turns spare mana into potions
 
 ## Creatures (`src/game/ai/monster/`)
 

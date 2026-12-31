@@ -12,7 +12,7 @@ import { power } from '../heroWar';
 import { strengthWithAllies } from './danger';
 import { followingHuman } from './follow';
 import { bestUpgrade, equipBagUpgrades, goalOffer, lootValue, nextUpgrade, updateGoal } from './gear';
-import { canInviteHuman, inviteHuman, loyalToHuman } from './group';
+import { canInviteHuman, humanInParty, inviteHuman, loyalToHuman } from './group';
 import { startHunt } from './hunt';
 import { inTown, npcByShop } from './moves';
 import { levelGapOk, onTruce, waitOutLock } from './pvp';
@@ -119,12 +119,18 @@ export function keepGold(w: World, h: HeroEntity): number {
  */
 function startSession(w: World, h: HeroEntity): void {
   const b = h.brain;
-  b.session = rollSession(h.hero.temperament, w.rng.next(), w.now);
+  b.session = rollSession(h.hero.temperament, w.rng.next(), w.now, w.rng.next(), w.rng.next());
   const k = worstKiller(w, h.id);
   if (k && (!b.grudge || b.grudge.until < w.now)) {
     b.grudge = { id: k.id, until: w.now + Math.min(3, k.count) * 30 * 60000 };
     changeAffinity(h, k.id, -0.2 * Math.min(3, k.count));
   }
+}
+
+/** No meio do jogo ele muda de ideia: outro estilo, outra companhia (nunca no meio de um grupo com você). */
+function maybeChangeMind(w: World, h: HeroEntity): void {
+  if (w.now < h.brain.session!.until || humanInParty(w, h)) return;
+  h.brain.session = rollSession(h.hero.temperament, w.rng.next(), w.now, w.rng.next(), w.rng.next());
 }
 
 /** Ajustes do estilo da sessão atual. */
@@ -151,6 +157,7 @@ export function decide(w: World, h: HeroEntity): void {
   const c = h.character;
   const b = h.brain;
   if (!b.session) startSession(w, h);
+  else maybeChangeMind(w, h);
   equipBagUpgrades(w, h);
   updateGoal(w, h);
   // morreu e perdeu tudo: volta ao local da morte para pegar o saco (o que caiu fica no chão para qualquer um)
