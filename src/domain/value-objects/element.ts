@@ -9,3 +9,13 @@ export const ELEMENT_LABEL: Record<Element, string> = {
   energy: 'Energia',
   holy: 'Sagrado',
 };
+
+/** Cor de cada elemento (números de dano, bestiário). Vermelho fica reservado para o dano que VOCÊ leva. */
+export const ELEMENT_COLOR: Record<Element, string> = {
+  physical: '#f4ead6',
+  fire: '#ff9a3c',
+  ice: '#7fd0ff',
+  earth: '#a6dc4a',
+  energy: '#cf9bff',
+  holy: '#ffe36e',
+};

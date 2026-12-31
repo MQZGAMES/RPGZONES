@@ -23,7 +23,7 @@ import { removeOccupant, teleport } from '../movement/movement';
 import { freeCellNear } from '../movement/walk';
 import type { MonsterEntity, PlayerEntity } from '../entities/types';
 import type { World } from '../simulation/World';
-import { allActors, asActor, message, nextId, warnThrottled } from '../simulation/World';
+import { allActors, asActor, closeNpcWindows, message, nextId, warnThrottled } from '../simulation/World';
 import {
   PVP_FAIL_MESSAGE,
   TRAINING_HP_FLOOR,
@@ -216,6 +216,7 @@ function applyHit(
   raw: number,
   element: Element,
   fixed: boolean,
+  crit = false,
 ): void {
   const p = w.player;
   if (target.kind === 'monster') {
@@ -223,7 +224,7 @@ function applyHit(
       ? raw
       : mitigate(raw, element, { armor: target.def.armor, resistances: target.def.resistances }, w.rng)
           .damage;
-    damageMonster(w, target, dmg, element, p.id);
+    damageMonster(w, target, dmg, element, p.id, { crit });
     return;
   }
   registerAggression(w, p.id, target.id);
@@ -294,8 +295,8 @@ function performBasicAttack(w: World, target: MonsterEntity | PlayerEntity): voi
       w.rng,
     );
   }
-  raw = applyCrit(raw, p.stats.critChance, w.rng);
-  applyHit(w, target, raw, weapon.element, false);
+  const hit = applyCrit(raw, p.stats.critChance, w.rng);
+  applyHit(w, target, hit, weapon.element, false, hit !== raw);
 }
 
 /**
@@ -331,7 +332,7 @@ export function damageMonster(
   amount: number,
   element: Element,
   sourceId: string | null,
-  opts?: { guard?: boolean },
+  opts?: { guard?: boolean; crit?: boolean },
 ): void {
   if (!m.alive) return;
   if (sourceId && actorById(w, sourceId)) touchCombat(w, sourceId); // lutar renova a caveira que está acabando
@@ -343,6 +344,7 @@ export function damageMonster(
     amount: dmg,
     element,
     blocked: dmg === 0,
+    ...(opts?.crit ? { crit: true } : {}),
     position: { x: m.x, y: m.y },
   });
   // abatida pela guarda da cidade: sem XP nem loot, e a criatura não vira a atenção para ninguém
@@ -395,6 +397,9 @@ function killMonster(w: World, m: MonsterEntity, byGuard = false): void {
     w.events.emit('lootDropped', { containerId: id, position: pos });
   }
   p.character.stats.monstersKilled += 1;
+  // bestiário: a caça conta para todos do grupo que dividem a experiência (objeto novo a cada vez: a tela compara por referência)
+  for (const c of receivers.length > 1 ? receivers.map((r) => r.character) : [p.character])
+    c.stats.kills = { ...c.stats.kills, [m.def.id]: (c.stats.kills?.[m.def.id] ?? 0) + 1 };
   if (p.targetId === m.id) setTarget(w, null);
   if (receivers.length <= 1) {
     message(w, `Você derrotou: ${m.def.name} (+${m.def.experience} XP).`, 'combat');
@@ -560,9 +565,7 @@ function killPlayer(w: World, killer: DamageSource): void {
   p.buffs = []; // a morte encerra Corrida, Escudo de Mana e os demais efeitos (e a aura deles some)
   setTarget(w, null);
   w.ui.pending = null;
-  w.ui.shop = null;
-  w.ui.depot = null;
-  w.ui.market = null;
+  closeNpcWindows(w);
   w.ui.dialog = null;
   w.ui.lootId = null;
   const before = c.experience;

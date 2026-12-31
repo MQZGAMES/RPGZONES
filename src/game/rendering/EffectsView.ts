@@ -1,7 +1,6 @@
 // Efeitos visuais e sonoros reativos aos eventos da simulação: projéteis, impactos, números flutuantes,
 // palavras mágicas, mortes, corpos, sacos de loot, subida de nível, mira do alvo e marcador de destino.
 import Phaser from 'phaser';
-import type { Element } from '../../domain/value-objects/element';
 import type { GameEventMap } from '../../domain/events/gameEvents';
 import type { TilePos } from '../../domain/value-objects/position';
 import type { GameSession } from '../../integration/game-ui-bridge/GameSession';
@@ -10,15 +9,8 @@ import type { EntityViews } from './EntityViews';
 import { actorById } from '../social/social';
 import { DEPTH, ySort } from './depth';
 import { worldText, worldTextScale } from './text';
-
-const ELEMENT_COLOR: Record<Element, number> = {
-  physical: 0xe04a44,
-  fire: 0xf6953a,
-  ice: 0x7cc4ec,
-  earth: 0x9ccc42,
-  energy: 0xc08cff,
-  holy: 0xf8dc6c,
-};
+import { damageNumber } from './damageFont';
+import { HURT_COLOR, MANA_COLOR, damageLook, fanSlot, type DamageLook } from './damageStyle';
 
 const SPELL_SFX: Record<string, SfxName> = {
   energy: 'energy',
@@ -169,6 +161,35 @@ export class EffectsView {
     });
   }
 
+  /** Últimos números por alvo: os que saem juntos abrem em leque em vez de se cobrir. */
+  private readonly recent = new Map<string, { at: number; n: number }>();
+
+  /** Número de dano: salta do alvo, segura o tempo de ler e some. */
+  private damageText(targetId: string, look: DamageLook, x: number, y: number): void {
+    const now = this.scene.time.now;
+    const last = this.recent.get(targetId);
+    const n = last && now - last.at < 450 ? last.n + 1 : 0;
+    this.recent.set(targetId, { at: now, n });
+    if (this.recent.size > 80) for (const [id, r] of this.recent) if (now - r.at > 2000) this.recent.delete(id);
+    const slot = fanSlot(n);
+    const px = Math.round(x) + slot * 9;
+    const top = Math.round(y) - Math.abs(slot) * 2;
+    const t = damageNumber(
+      this.scene,
+      px,
+      top,
+      look.text,
+      look.size * this.textScale,
+      Number.parseInt(look.color.slice(1), 16),
+    );
+    t.setDepth(look.alpha < 1 ? DEPTH.text - 0.1 : DEPTH.text).setAlpha(look.alpha);
+    const base = t.scaleX;
+    t.setScale(base * 1.35);
+    this.scene.tweens.add({ targets: t, scale: base, duration: 130, ease: 'Quad.Out' });
+    this.scene.tweens.add({ targets: t, y: top - 13, x: px + slot * 3, duration: 850, ease: 'Cubic.Out' });
+    this.scene.tweens.add({ targets: t, alpha: 0, delay: 560, duration: 290, onComplete: () => t.destroy() });
+  }
+
   playFx(
     name: string,
     x: number,
@@ -281,26 +302,35 @@ export class EffectsView {
 
   private onDamage(e: GameEventMap['damage']): void {
     if (!this.onScreen(e.position)) return;
-    const isPlayer = e.targetId === this.session.sim.world.player.id;
+    const isPlayer = e.targetId === this.session.sim.world.human.id;
     const v = this.vis(e.targetId);
     const x = v ? v.container.x : tileCenter(e.position).x;
     const y = v ? v.container.y - v.height + 6 : tileCenter(e.position).y - 12;
-    const delay = e.sourceId && e.sourceId !== e.targetId ? 0 : 0;
     if (e.manaLoss) {
       // Escudo de Mana: o que saiu da mana em azul; o que passou para a vida em vermelho, logo acima
-      this.floatText(`-${e.manaLoss}`, x, y, 0x69a0e0, 800, delay);
-      if (e.amount > 0) this.floatText(String(e.amount), x, y - 9, 0xff5040, 800, delay);
+      const size = isPlayer ? 16 : 12;
+      this.damageText(e.targetId, { text: `-${e.manaLoss}`, color: MANA_COLOR, size, alpha: 1 }, x, y);
+      if (e.amount > 0)
+        this.damageText(e.targetId, { text: `-${e.amount}`, color: HURT_COLOR, size, alpha: 1 }, x, y - 9);
       v?.flash(this.session.sim.now);
       if (this.audible(e.targetId, e.position)) this.session.audio.play(isPlayer ? 'hurt' : 'hit');
       return;
     }
     if (e.blocked || e.amount === 0) {
-      this.floatText(e.blocked && isPlayer ? 'BLOQUEOU' : 'ABSORVEU', x, y, 0xa9b0bf, 700, delay);
+      this.floatText(e.blocked && isPlayer ? 'BLOQUEOU' : 'ABSORVEU', x, y, 0xa9b0bf, 700);
       this.playFx('hit', x, y + 6, DEPTH.overlay);
       if (this.audible(e.targetId, e.position)) this.session.audio.play('block');
       return;
     }
-    this.floatText(String(e.amount), x, y, isPlayer ? 0xff5040 : ELEMENT_COLOR[e.element], 800, delay);
+    const look = damageLook({
+      amount: e.amount,
+      element: e.element,
+      crit: e.crit,
+      onYou: isPlayer,
+      byYou: e.sourceId === this.session.sim.world.human.id,
+      factor: this.session.sim.world.monsters.get(e.targetId)?.def.resistances?.[e.element],
+    });
+    this.damageText(e.targetId, look, x, y);
     v?.flash(this.session.sim.now);
     if (e.element === 'physical') this.playFx('blood', x, y + 8, DEPTH.overlay);
     if (this.audible(e.targetId, e.position)) this.session.audio.play(isPlayer ? 'hurt' : 'hit');
@@ -328,7 +358,7 @@ export class EffectsView {
     const caster = this.vis(e.casterId);
     const color = Phaser.Display.Color.HexStringToColor(spell.vfx.color).color;
     if (caster)
-      this.floatText(e.words, caster.container.x, caster.container.y - caster.height - 6, color, 1100, 0);
+      this.floatText(e.words, caster.container.x, caster.container.y - caster.height - 20, color, 1100, 0);
     if (this.audible(e.casterId, e.from)) this.session.audio.play(SPELL_SFX[spell.vfx.sfx] ?? 'energy');
     const from = caster ? { x: caster.container.x, y: caster.container.y - 10 } : tileCenter(e.from);
     const impactAll = (delay: number) => {

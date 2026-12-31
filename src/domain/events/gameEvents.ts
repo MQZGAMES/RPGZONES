@@ -8,7 +8,7 @@ export type MessageKind = 'info' | 'warning' | 'loot' | 'combat' | 'system' | 'l
 
 export interface GameEventMap extends Record<string, unknown> {
   /** `amount` é o dano na vida; `manaLoss` (Escudo de Mana) é a parte que saiu da mana. */
-  damage: { targetId: string; sourceId: string | null; amount: number; manaLoss?: number; element: Element; blocked: boolean; position: TilePos };
+  damage: { targetId: string; sourceId: string | null; amount: number; manaLoss?: number; element: Element; blocked: boolean; crit?: boolean; position: TilePos };
   /** Aviso de PK para o jogador (ex.: morte injusta). */
   pkNotice: { text: string; danger: boolean };
   heal: { targetId: string; amount: number; mana: boolean; position: TilePos };
